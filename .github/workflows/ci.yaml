@@ -21,8 +21,6 @@ jobs:
         - platform: macos-arm64
           runner: macos-15
     runs-on: ${{ matrix.runner }}
-    env:
-      TMPDIR: ${{ runner.temp }}
     steps:
     - uses: actions/checkout@v7
       with:
@@ -57,6 +55,7 @@ jobs:
       run: ./sbta --batch "e2e / testFull"
       env:
         KYO_GPUI_EXAMPLES: target/dist
+        TMPDIR: ${{ runner.temp }}
     - name: Keep the e2e screenshots and logs
       if: failure()
       uses: actions/upload-artifact@v4
