@@ -1,0 +1,86 @@
+// pkl eval -f yaml -o release.yaml release.pkl
+//
+// On a v* tag: runs the CI workflow (every platform's tests, example binaries and shim assembly,
+// uploaded as artifacts), then, once all platforms pass, publishes the jar with every platform's
+// assembly to Maven Central and attaches every platform's example binaries to a GitHub release.
+
+name = "Release"
+
+on {
+  push {
+    tags {
+      "v*"
+    }
+  }
+}
+
+jobs {
+  ["test"] {
+    uses = "./.github/workflows/ci.yaml"
+  }
+  ["publish"] {
+    needs = "test"
+    `runs-on` = "ubuntu-24.04"
+    permissions {
+      contents = "write"
+    }
+    steps {
+      new {
+        uses = "actions/checkout@v7"
+        with {
+          ["fetch-depth"] = 0
+        }
+      }
+      new {
+        uses = "actions/setup-java@v6"
+        with {
+          ["distribution"] = "temurin"
+          ["java-version"] = "25"
+          ["cache"] = "sbt"
+        }
+      }
+      new {
+        uses = "actions/download-artifact@v4"
+        with {
+          ["pattern"] = "native-*"
+          ["path"] = "target/native-all"
+          ["merge-multiple"] = true
+        }
+      }
+      new {
+        uses = "actions/download-artifact@v4"
+        with {
+          ["pattern"] = "examples-*"
+          ["path"] = "target/dist"
+          ["merge-multiple"] = true
+        }
+      }
+      new {
+        name = "Publish to Maven Central"
+        run = "./sbta --batch ci-release"
+        env {
+          // packageBin takes every platform's shim sources from here instead of building them.
+          ["KYO_GPUI_NATIVE_DIR"] = "target/native-all"
+          ["PGP_PASSPHRASE"] = "${{ secrets.PGP_PASSPHRASE }}"
+          ["PGP_SECRET"] = "${{ secrets.PGP_SECRET }}"
+          ["SONATYPE_USERNAME"] = "${{ secrets.SONATYPE_USERNAME }}"
+          ["SONATYPE_PASSWORD"] = "${{ secrets.SONATYPE_PASSWORD }}"
+        }
+      }
+      new {
+        name = "Attach the example binaries to a GitHub release"
+        run = """
+          chmod +x target/dist/kyo-gpui-example-*
+          gh release create "$GITHUB_REF_NAME" target/dist/kyo-gpui-example-* --title "$GITHUB_REF_NAME" --generate-notes
+          """
+        env {
+          ["GH_TOKEN"] = "${{ secrets.GITHUB_TOKEN }}"
+        }
+      }
+    }
+  }
+}
+
+output {
+  text = "# Generated file. DO NOT EDIT.\n" + new YamlRenderer {}.renderDocument(module.toDynamic().toMap().filter((k, _) -> k != "output").toDynamic())
+}

@@ -1,0 +1,157 @@
+// pkl eval -f yaml -o ci.yaml ci.pkl
+//
+// Tests on every platform, builds the example binaries and the shim's assembly there, and uploads
+// them as artifacts. Pushes and pull requests run it; release.pkl calls it (workflow_call) and
+// publishes from its artifacts. The matrix fails fast, so a failure on one platform cancels the
+// others. A plain Pkl module rather than an amend of pklgha's GitHubAction.pkl, whose Job has no
+// strategy for a matrix.
+//
+// CI runs on stock runners (no Nix), so the binaries it builds are the ones typical systems run.
+// ubuntu/packages.txt lists what Linux installs; ubuntu/Dockerfile reproduces it locally.
+
+name = "CI"
+
+on {
+  push {
+    branches {
+      "main"
+    }
+  }
+  pull_request {}
+  workflow_call {}
+}
+
+concurrency {
+  group = "${{ github.workflow }}-${{ github.ref }}"
+  `cancel-in-progress` = true
+}
+
+local linux = "runner.os == 'Linux'"
+local macos = "runner.os == 'macOS'"
+
+jobs {
+  ["test"] {
+    name = "test (${{ matrix.platform }})"
+    strategy {
+      `fail-fast` = true
+      matrix {
+        include {
+          new { platform = "linux-x86_64"; runner = "ubuntu-24.04" }
+          new { platform = "macos-arm64"; runner = "macos-15" }
+        }
+      }
+    }
+    `runs-on` = "${{ matrix.runner }}"
+    steps {
+      new {
+        uses = "actions/checkout@v7"
+        with {
+          // sbt-ci-release versions from tags.
+          ["fetch-depth"] = 0
+        }
+      }
+      new {
+        name = "Install Ubuntu packages"
+        `if` = linux
+        run = """
+          sudo apt-get update
+          grep -v '^#' ubuntu/packages.txt | grep . | xargs sudo apt-get install -y --no-install-recommends
+          """
+      }
+      new {
+        name = "Install OpenSSL"
+        `if` = macos
+        run = "brew install openssl@3"
+      }
+      new {
+        uses = "actions/setup-java@v6"
+        with {
+          ["distribution"] = "temurin"
+          ["java-version"] = "25"
+          ["cache"] = "sbt"
+        }
+      }
+      new {
+        name = "Install Rust"
+        run = "rustup toolchain install stable --profile minimal && rustup default stable"
+      }
+      new {
+        uses = "actions/cache@v4"
+        with {
+          ["path"] = """
+            ~/.cargo/registry
+            native/target
+            """
+          ["key"] = "cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}"
+          ["restore-keys"] = "cargo-${{ matrix.platform }}-"
+        }
+      }
+      new {
+        name = "Headless tests"
+        run = "./sbta --batch \"Test / compile; testFull\""
+      }
+      new {
+        name = "Build the example binaries"
+        run = "./sbta --batch examplesDist"
+      }
+      new {
+        // In a headless GNOME Shell on Linux; launched in the runner's desktop session on macOS.
+        name = "Test the example binaries"
+        run = "./sbta --batch \"e2e / testFull\""
+        env {
+          ["KYO_GPUI_EXAMPLES"] = "target/dist"
+          // The e2e sessions keep their screenshots and logs here, for the upload on failure.
+          ["TMPDIR"] = "${{ runner.temp }}"
+        }
+      }
+      new {
+        name = "Keep the e2e screenshots and logs"
+        `if` = "failure()"
+        uses = "actions/upload-artifact@v4"
+        with {
+          ["name"] = "e2e-${{ matrix.platform }}"
+          ["path"] = "${{ runner.temp }}/kyo-gpui-e2e*"
+          ["if-no-files-found"] = "ignore"
+        }
+      }
+      new {
+        name = "Build the shim as assembly"
+        run = "./sbta --batch nativeAsm"
+      }
+      new {
+        name = "Package the jar"
+        run = "./sbta --batch package"
+      }
+      new {
+        // it/consumer is its own sbt build with no cargo step: it links the shim from the jar.
+        name = "Link an app against the jar"
+        run = """
+          mkdir -p it/consumer/lib
+          cp target/out/native0.5/scala-3.9.0/kyo-gpui/kyo-gpui_native0.5_3-*.jar it/consumer/lib/
+          cd it/consumer
+          ../../sbta --batch nativeLink
+          """
+      }
+      new {
+        uses = "actions/upload-artifact@v4"
+        with {
+          ["name"] = "native-${{ matrix.platform }}"
+          ["path"] = "target/native-asm/"
+          ["if-no-files-found"] = "error"
+        }
+      }
+      new {
+        uses = "actions/upload-artifact@v4"
+        with {
+          ["name"] = "examples-${{ matrix.platform }}"
+          ["path"] = "target/dist/kyo-gpui-example-*"
+          ["if-no-files-found"] = "error"
+        }
+      }
+    }
+  }
+}
+
+output {
+  text = "# Generated file. DO NOT EDIT.\n" + new YamlRenderer {}.renderDocument(module.toDynamic().toMap().filter((k, _) -> k != "output").toDynamic())
+}

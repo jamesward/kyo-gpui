@@ -1,0 +1,179 @@
+//! Headless test harness, built only with the `test-support` feature.
+//!
+//! GPUI's `TestApp` runs on a fake platform: no display, no GPU, a deterministic executor and a
+//! stub text system, with simulated input. It is not `Send`, so it lives on one thread for the
+//! whole process: the caller starts that thread and runs [`kg_test_loop`] on it, and every other
+//! `kg_test_*` call sends that thread a command and waits for it to finish. Event callbacks fire on
+//! the loop thread, exactly as they fire on the main thread in `kg_run`.
+
+use std::ffi::CString;
+use std::fmt::Write;
+use std::sync::mpsc::{Receiver, Sender, channel};
+
+use gpui::{MouseButton, TestApp, TestAppWindow, point};
+
+use super::*;
+
+enum Cmd {
+    Open(f32, f32),
+    Draw,
+    Click(f32, f32),
+    Hover(f32, f32),
+    Stop,
+}
+
+type Envelope = (Cmd, Sender<()>);
+
+static COMMANDS: LazyLock<(Mutex<Sender<Envelope>>, Mutex<Option<Receiver<Envelope>>>)> =
+    LazyLock::new(|| {
+        let (tx, rx) = channel();
+        (Mutex::new(tx), Mutex::new(Some(rx)))
+    });
+
+/// Sends `cmd` to the loop thread and waits until it has run. Returns at once if the loop is gone.
+fn call(cmd: Cmd) {
+    let (done, wait) = channel();
+    let sent = COMMANDS.0.lock().unwrap_or_else(|e| e.into_inner()).send((cmd, done));
+    if sent.is_ok() {
+        let _ = wait.recv();
+    }
+}
+
+struct Harness {
+    app: TestApp,
+    window: Option<TestAppWindow<RootView>>,
+}
+
+impl Harness {
+    fn draw(&mut self) {
+        self.app.run_until_parked();
+        if let Some(w) = self.window.as_mut() {
+            w.draw();
+        }
+        self.app.run_until_parked();
+    }
+
+    fn open(&mut self, width: f32, height: f32) {
+        if let Some(mut old) = self.window.take() {
+            old.update(|_, window, _| window.remove_window());
+        }
+        let bounds = Bounds { origin: point(px(0.), px(0.)), size: size(px(width), px(height)) };
+        let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
+        self.window = Some(self.app.open_window_with_options(options, |_, _| RootView));
+        self.draw();
+    }
+
+    fn pointer(&mut self, x: f32, y: f32, click: bool) {
+        // Hit-testing reads the last frame, so draw the current tree first.
+        self.draw();
+        if let Some(w) = self.window.as_mut() {
+            let at = point(px(x), px(y));
+            w.simulate_mouse_move(at);
+            if click {
+                w.simulate_click(at, MouseButton::Left);
+            }
+        }
+        self.app.run_until_parked();
+    }
+}
+
+/// Runs the harness on the calling thread until [`kg_test_stop`]. Call it once per process, from a
+/// thread that may call back into the host language.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_loop() {
+    let Some(rx) = COMMANDS.1.lock().unwrap_or_else(|e| e.into_inner()).take() else {
+        eprintln!("kyo-gpui: kg_test_loop called twice");
+        return;
+    };
+    RECORD_BOUNDS.store(true, Ordering::Relaxed);
+    let mut h = Harness { app: TestApp::new(), window: None };
+    while let Ok((cmd, done)) = rx.recv() {
+        let stop = matches!(cmd, Cmd::Stop);
+        match cmd {
+            Cmd::Open(w, hgt) => h.open(w, hgt),
+            Cmd::Draw => h.draw(),
+            Cmd::Click(x, y) => h.pointer(x, y, true),
+            Cmd::Hover(x, y) => h.pointer(x, y, false),
+            Cmd::Stop => {}
+        }
+        let _ = done.send(());
+        if stop {
+            break;
+        }
+    }
+}
+
+/// Opens a `width` x `height` window showing the root node, replacing any previous one.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_open(width: f32, height: f32) {
+    call(Cmd::Open(width, height));
+}
+
+/// Moves the pointer to (`x`, `y`) in window coordinates and clicks the left button.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_click(x: f32, y: f32) {
+    call(Cmd::Click(x, y));
+}
+
+/// Moves the pointer to (`x`, `y`) in window coordinates.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_hover(x: f32, y: f32) {
+    call(Cmd::Hover(x, y));
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_stop() {
+    call(Cmd::Stop);
+}
+
+/// Frees every node and recorded bound. Node ids keep increasing, so a stale id from an earlier
+/// test never aliases a new node.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_reset() {
+    let mut t = tree();
+    t.nodes.clear();
+    t.root = None;
+    drop(t);
+    BOUNDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+}
+
+fn escape(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('\t', "\\t").replace('\n', "\\n")
+}
+
+fn write_node(out: &mut String, t: &Tree, bounds: &HashMap<u64, [f32; 4]>, id: u64, depth: usize) {
+    let Some(n) = t.nodes.get(&id) else { return };
+    let b = bounds
+        .get(&id)
+        .map(|[x, y, w, h]| format!("{x}\t{y}\t{w}\t{h}"))
+        .unwrap_or_else(|| "-\t-\t-\t-".into());
+    let _ = writeln!(out, "{depth}\t{id}\t{}\t{}\t{b}\t{}", n.kind, n.listeners, escape(&n.text));
+    for c in &n.children {
+        write_node(out, t, bounds, *c, depth + 1);
+    }
+}
+
+/// Draws a frame, then returns the tree under the root, one node a line in depth-first order:
+/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text`, with `-` for bounds the
+/// last frame didn't lay out and `\\`, `\t`, `\n` escaped in the text. Free it with
+/// [`kg_string_free`].
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_snapshot() -> *mut c_char {
+    call(Cmd::Draw);
+    let t = tree();
+    let bounds = BOUNDS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut out = String::new();
+    if let Some(r) = t.root {
+        write_node(&mut out, &t, &bounds, r, 0);
+    }
+    CString::new(out).unwrap_or_default().into_raw()
+}
+
+/// # Safety
+/// `s` must come from [`kg_test_snapshot`] and not have been freed.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_string_free(s: *mut c_char) {
+    if !s.is_null() {
+        drop(unsafe { CString::from_raw(s) });
+    }
+}

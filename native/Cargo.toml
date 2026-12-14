@@ -1,0 +1,35 @@
+[package]
+name = "kyo_gpui"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "C ABI shim over GPUI, linked into Scala Native by kyo-gpui"
+license = "Apache-2.0"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+gpui = "0.3.0"
+gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
+futures = "0.3"
+
+# Tests and `run`: fastest to build. No debug info keeps the archive and the link small.
+[profile.dev]
+debug = false
+
+# Release apps: smallest binary. The final link adds --gc-sections and --strip-all (build.sbt).
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+debug = false
+
+# kyo-gpui's fork of GPUI's Linux platform: libdecor decorations on GNOME (vendor/README.md).
+[patch.crates-io]
+gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
+
+[features]
+# GPUI's headless TestApp and the kg_test_* harness, for the Scala test suite only.
+test-support = ["gpui/test-support"]

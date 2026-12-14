@@ -1,0 +1,11 @@
+target/
+/native/target/
+/.kiro/skills/
+/.bsp/
+/.local-deps
+/result
+/it/consumer/lib/
+/it/consumer/target/
+/it/consumer/project/target/
+/it/consumer/project/project/
+/.idea/

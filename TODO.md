@@ -1,0 +1,3 @@
+- additional submodule for https://github.com/longbridge/gpui-kit (artifact kyo-gpui-kit)
+  - move existing src to a submodule for the core
+- potential jvm-based impl so we can have quicker reload loop (maybe with sbt-reload support)

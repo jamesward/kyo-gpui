@@ -1,0 +1,32 @@
+# Ubuntu 24.04 packages for building and testing kyo-gpui, read by .github/workflows and the
+# Dockerfile next to this file. One package a line; # starts a comment.
+
+# Build: Scala Native's clang, and the libraries the Rust shim links.
+clang
+libxcb1-dev
+libxkbcommon-dev
+libxkbcommon-x11-dev
+libfreetype-dev
+libfontconfig-dev
+libssl-dev
+pkg-config
+curl
+git
+
+# Runtime: what GPUI and libdecor load, with Mesa's software Vulkan driver for machines without a GPU.
+libwayland-client0
+libwayland-cursor0
+libwayland-egl1
+libvulkan1
+mesa-vulkan-drivers
+libegl1
+libgl1
+libdecor-0-0
+libdecor-0-plugin-1-gtk
+fonts-dejavu-core
+
+# e2e tests and recordings: a private headless GNOME Shell, and ffmpeg to read its screenshots.
+gnome-shell
+dbus
+libglib2.0-bin
+ffmpeg

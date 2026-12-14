@@ -1,0 +1,87 @@
+package kyo.gpui
+
+import kyo.*
+
+/** A node's laid-out bounds in window coordinates. */
+final case class Rect(x: Double, y: Double, width: Double, height: Double) derives CanEqual:
+    def centerX: Double = x + width / 2
+    def centerY: Double = y + height / 2
+    def right: Double   = x + width
+    def bottom: Double  = y + height
+
+/** One node of the shim's retained tree, as `kg_test_snapshot` reports it after drawing a frame. */
+final case class Snapshot(
+    id: Long,
+    isText: Boolean,
+    clickable: Boolean,
+    bounds: Maybe[Rect],
+    text: String,
+    children: Chunk[Snapshot]
+):
+    /** The concatenated text of every text node under this one, in order. */
+    def textContent: String = if isText then text else children.map(_.textContent).mkString
+
+    def all: Chunk[Snapshot] = Chunk(this) ++ children.flatMap(_.all)
+
+    def find(p: Snapshot => Boolean): Maybe[Snapshot] = Maybe.fromOption(all.find(p))
+
+    /** The clickable node whose text content is `label`. */
+    def clickable(label: String): Maybe[Snapshot] = find(n => n.clickable && n.textContent == label)
+
+    /** The text node whose text is `value`. */
+    def textNode(value: String): Maybe[Snapshot] = find(n => n.isText && n.text == value)
+
+end Snapshot
+
+object Snapshot:
+
+    val empty: Snapshot = Snapshot(0, false, false, Absent, "", Chunk.empty)
+
+    final private case class Row(depth: Int, node: Snapshot)
+
+    /** Parses `kg_test_snapshot`'s format: one node a line, depth first, tab-separated fields. */
+    def parse(s: String): Snapshot =
+        val rows = s.linesIterator.filter(_.nonEmpty).map(row).toList
+
+        def node(head: Row, rest: List[Row]): (Snapshot, List[Row]) =
+            val (children, remaining) = siblings(head.depth + 1, rest, Chunk.empty)
+            (head.node.copy(children = children), remaining)
+
+        def siblings(depth: Int, rest: List[Row], acc: Chunk[Snapshot]): (Chunk[Snapshot], List[Row]) =
+            rest match
+                case head :: tail if head.depth == depth =>
+                    val (n, remaining) = node(head, tail)
+                    siblings(depth, remaining, acc :+ n)
+                case _ => (acc, rest)
+
+        rows match
+            case head :: tail => node(head, tail)._1
+            case Nil          => empty
+    end parse
+
+    private def row(line: String): Row =
+        val f = line.split('\t')
+        val bounds =
+            if f(4) == "-" then Absent
+            else Present(Rect(f(4).toDouble, f(5).toDouble, f(6).toDouble, f(7).toDouble))
+        val text = if f.length > 8 then unescape(f(8)) else ""
+        Row(f(0).toInt, Snapshot(f(1).toLong, f(2) == "1", (f(3).toInt & 1) != 0, bounds, text, Chunk.empty))
+    end row
+
+    private def unescape(s: String): String =
+        val out     = new StringBuilder
+        var escaped = false
+        s.foreach { c =>
+            if escaped then
+                out.append(c match
+                    case 't' => '\t'
+                    case 'n' => '\n'
+                    case o   => o)
+                escaped = false
+            else if c == '\\' then escaped = true
+            else discard(out.append(c))
+        }
+        out.toString
+    end unescape
+
+end Snapshot
