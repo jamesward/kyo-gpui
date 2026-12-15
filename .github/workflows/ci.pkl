@@ -44,8 +44,10 @@ on {
   }
 }
 
+// One run at a time: a new run cancels the one in progress, on any branch or pull request. In a
+// workflow_call, github.workflow is the caller's name, so a push's run never cancels a release's.
 concurrency {
-  group = "${{ github.workflow }}-${{ github.ref }}"
+  group = "${{ github.workflow }}"
   `cancel-in-progress` = true
 }
 
