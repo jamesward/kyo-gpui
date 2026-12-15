@@ -42,9 +42,21 @@ private[gpui] object Headless:
                 }
             }
 
-        /** Clicks the center of `node`'s bounds. */
-        def click(node: Snapshot)(using Frame): Unit < Sync =
-            at(node)((x, y) => TestFfi.kg_test_click(x, y))
+
+        /** Clicks the center of `node`'s bounds, once they have held still for two frames (up to about a second): on a slow machine
+          * the layout can still be moving when a test finds the node, and a click at its old bounds misses.
+          */
+        def click(node: Snapshot)(using Frame): Unit < Async =
+            settled(node).map(at(_)((x, y) => TestFfi.kg_test_click(x, y)))
+
+        private def settled(node: Snapshot)(using Frame): Snapshot < Async =
+            Loop(0, node) { (attempt, last) =>
+                snapshot.map(_.find(_.id == node.id)).map {
+                    case Present(now) if now.bounds == last.bounds || attempt >= 100 => Loop.done(now)
+                    case Present(now) => Async.sleep(10.millis).andThen(Loop.continue(attempt + 1, now))
+                    case Absent       => Loop.done(last)
+                }
+            }
 
         /** Moves the pointer to the center of `node`'s bounds. */
         def hover(node: Snapshot)(using Frame): Unit < Sync =
