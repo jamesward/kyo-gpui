@@ -107,7 +107,7 @@ jobs:
       run: ./sbta --batch "nativeAsm; nativeShared"
     - name: Publish the jars locally
       if: inputs.release || github.event_name == 'schedule'
-      run: ./sbta --batch 'set ThisBuild / version := "0.0.0-ci-SNAPSHOT"' publishLocal
+      run: ./sbta --batch 'set ThisBuild / version := "0.0.0-ci-SNAPSHOT"; publishLocal'
     - name: Build apps on the jars
       if: inputs.release || github.event_name == 'schedule'
       run: |-

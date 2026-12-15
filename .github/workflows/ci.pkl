@@ -197,7 +197,8 @@ jobs {
         // At a fixed version, for the it/ builds' KYO_GPUI_VERSION.
         name = "Publish the jars locally"
         `if` = release
-        run = #"./sbta --batch 'set ThisBuild / version := "0.0.0-ci-SNAPSHOT"' publishLocal"#
+        // One argument: the sbt client joins its arguments into one command line, so commands need `;`.
+        run = #"./sbta --batch 'set ThisBuild / version := "0.0.0-ci-SNAPSHOT"; publishLocal'"#
       }
       new {
         // it/hello-gpui and it/hello-gpui-kit are apps built as users build theirs, with no cargo step:

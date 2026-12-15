@@ -31,7 +31,11 @@ class WorkersTest extends GpuiTest:
         workers(n) { w =>
             for
                 _ <- press(w, "Start")
-                s <- w.await(s => s.textContent.contains(s"Primes found: $expected") && s.textContent.contains("Status: idle"))
+                // Each line follows its own signal through its own region, so "idle" can render before the time does.
+                s <- w.await(s =>
+                    s.textContent.contains(s"Primes found: $expected") && s.textContent.contains("Status: idle") &&
+                        !s.textContent.contains("Time: -")
+                )
             yield
                 assert(s.textContent.contains(s"Primes found: $expected"), s.textContent)
                 assert(s.textContent.contains("Status: idle"), s.textContent)
