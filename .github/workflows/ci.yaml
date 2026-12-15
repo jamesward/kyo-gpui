@@ -74,6 +74,8 @@ jobs:
           native/target/kyo_gpui_kit-shared
         key: cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}
         restore-keys: cargo-${{ matrix.platform }}-
+    - name: Start sbt
+      run: for _ in 1 2 3; do ./sbta --batch about && break; sleep 5; done
     - name: Headless tests
       run: ./sbta --batch "Test / compile; testFull"
     - name: Test the development binaries
@@ -110,7 +112,10 @@ jobs:
       if: inputs.release || github.event_name == 'schedule'
       run: |-
         for app in hello-gpui hello-gpui-kit; do
-          (cd "it/$app" && ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile")
+          cd "it/$app"
+          for _ in 1 2 3; do ../../sbta --batch about && break; sleep 5; done
+          ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile"
+          cd ../..
         done
       env:
         KYO_GPUI_VERSION: 0.0.0-ci-SNAPSHOT
@@ -118,6 +123,7 @@ jobs:
       if: (inputs.release || github.event_name == 'schedule') && runner.os == 'macOS'
       run: |-
         cd it/hello-gpui
+        for _ in 1 2 3; do ../../sbta --batch about && break; sleep 5; done
         ../../sbta --batch runReload
         sleep 10
         status=$(../../sbta --batch reloadStatus)

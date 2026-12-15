@@ -60,6 +60,11 @@ jobs {
         }
       }
       new {
+        // As in ci.pkl: the first command's server start can outlast its 300 s wait.
+        name = "Start sbt"
+        run = "for _ in 1 2 3; do ./sbta --batch about && break; sleep 5; done"
+      }
+      new {
         name = "Publish to Maven Central"
         run = "./sbta --batch ci-release"
         env {

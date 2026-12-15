@@ -139,6 +139,12 @@ jobs {
         }
       }
       new {
+        // The first sbt command starts its server in the background and gives up after 300 s, which
+        // isn't always enough on a fresh runner (sbt's own download); a retry finds it running.
+        name = "Start sbt"
+        run = "for _ in 1 2 3; do ./sbta --batch about && break; sleep 5; done"
+      }
+      new {
         name = "Headless tests"
         run = "./sbta --batch \"Test / compile; testFull\""
       }
@@ -201,7 +207,10 @@ jobs {
         `if` = release
         run = """
           for app in hello-gpui hello-gpui-kit; do
-            (cd "it/$app" && ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile")
+            cd "it/$app"
+            for _ in 1 2 3; do ../../sbta --batch about && break; sleep 5; done
+            ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile"
+            cd ../..
           done
           """
         env {
@@ -216,6 +225,7 @@ jobs {
         `if` = "(\(release)) && \(macos)"
         run = """
           cd it/hello-gpui
+          for _ in 1 2 3; do ../../sbta --batch about && break; sleep 5; done
           ../../sbta --batch runReload
           sleep 10
           status=$(../../sbta --batch reloadStatus)
