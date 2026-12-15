@@ -54,6 +54,8 @@ Linking a GPUI app needs more heap than sbt's default 1 GB; give sbt 6 GB, for e
 
 On Linux the app also loads the Wayland and Vulkan libraries, a Vulkan driver, fontconfig and, on GNOME, libdecor at runtime; a desktop Ubuntu has them.
 
+For a faster edit-run loop, build the same app on the JVM while you develop; see [Developing on the JVM](#developing-on-the-jvm).
+
 ## Example
 
 ```scala
@@ -133,6 +135,62 @@ A `View` is an immutable tree, like a kyo-ui `UI`:
 - **Inputs** are bound both ways to a `SignalRef[String]`: typing sets it, and setting it replaces the text. An input keeps its text, caret and focus when the tree around it updates, and when a region rebuilds it bound to the same `SignalRef`.
 
 `KitApp` and `Kit.run(title, width, height)(view)` work like `GpuiApp` and `Gpui.run`. The Greeter is in [`kit/src/test/scala/examples`](kit/src/test/scala/examples/kit/Greeter.scala).
+
+## Developing on the JVM
+
+![sbt-reload restarting a kyo-gpui-kit app on the JVM after an edit](assets/jvm-reload.gif)
+
+Linking a Scala Native app takes 20–45 seconds after each change. kyo-gpui and kyo-gpui-kit also publish JVM builds (`kyo-gpui_3`, `kyo-gpui-kit_3`) for development: the same API, with GPUI as a shared library the JVM loads through its foreign function API. Keep one source tree and build it twice: on the JVM while you work, and on Scala Native for what you ship. With [sbt-reload](https://github.com/jamesward/sbt-reload), the window reopens a few seconds after you save.
+
+The JVM builds are for development only: they run on the same platforms (Linux x86_64 and macOS on Apple silicon), but ship the Scala Native binary. They're published from the release after 0.0.1.
+
+```scala
+// project/plugins.sbt
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
+addSbtPlugin("com.jamesward"    % "sbt-reload"       % "0.0.8")
+```
+
+```scala
+// build.sbt
+import com.jamesward.sbtreload.ReloadPlugin
+
+// These apply to both projects below. `%%` picks each project's artifacts:
+// kyo-gpui_3 on the JVM, kyo-gpui_native0.5_3 on Scala Native.
+name         := "hello"
+scalaVersion := "3.9.0"
+libraryDependencies += "com.jamesward" %% "kyo-gpui" % "<version>"
+
+// The root project, on the JVM, for development: `run`, `~runReload`, `test`.
+lazy val jvm = (project in file("."))
+  .settings(
+    fork := true,
+    javaOptions ++= Seq("--enable-native-access=ALL-UNNAMED") ++
+      (if (sys.props("os.name").toLowerCase.contains("mac")) Seq("-XstartOnFirstThread") else Nil),
+  )
+
+// The same sources on Scala Native, what you ship: `native/nativeLink`.
+lazy val native = (project in file("target/native-project"))
+  .enablePlugins(ScalaNativePlugin)
+  .disablePlugins(ReloadPlugin)
+  .settings(sourceDirectory := (jvm / sourceDirectory).value)
+```
+
+Then:
+
+```bash
+sbt ~runReload          # run on the JVM; save a file and the app restarts with the change
+sbt test                # tests on the JVM
+sbt native/nativeLink   # the binary you ship
+```
+
+- **`jvm` is the root project**, so commands without a project, like `~runReload`, run there. `native` builds the same sources (its `sourceDirectory` is the root's) and needs the Scala Native setup from [Install](#install). The JVM project needs none of it: no clang, no `-dev` packages, no OpenSSL setup on macOS.
+- **The JVM options:** `--enable-native-access=ALL-UNNAMED` lets the library call GPUI without a warning. On macOS, `-XstartOnFirstThread` is required, since AppKit only runs on the process's first thread. `fork := true` applies them, and makes `run` and `test` use a fresh JVM.
+- **sbt-reload** restarts the forked app when its classes change, and `native` disables it because it only restarts JVM apps. `reloadStatus` says whether the app is running, and `reloadPause` / `reloadResume` hold restarts while you make several edits. See its [README](https://github.com/jamesward/sbt-reload).
+- **Tests with kyo-test** need its framework for each platform: add `testFrameworks += TestFramework("kyo.test.runner.SbtFramework")` to `jvm` and `testFrameworks += TestFramework("kyo.test.runner.NativeFramework")` to `native`.
+- **The first JVM run** copies GPUI's shared library from the jar to `~/.cache/kyo-gpui/` (`~/Library/Caches/kyo-gpui/` on macOS) and loads it from there.
+- **On GNOME,** JVM windows get libdecor's plain title bar instead of GNOME's header bar, and the log shows `Failed to load plugin 'libdecor-gtk.so': failed to init`: libdecor's GTK plugin only runs on a process's first thread, which the JVM doesn't use on Linux. The Scala Native binary gets GNOME's header bar.
+
+[`it/hello-gpui`](it/hello-gpui/build.sbt) and [`it/hello-gpui-kit`](it/hello-gpui-kit/build.sbt) are complete builds set up this way.
 
 ## Limitations
 

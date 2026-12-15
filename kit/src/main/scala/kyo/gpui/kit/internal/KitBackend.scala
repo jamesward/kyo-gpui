@@ -6,7 +6,6 @@ import kyo.gpui.runtime.Events
 import kyo.gpui.runtime.Ffi
 import kyo.gpui.runtime.FfiCodes.*
 import kyo.gpui.runtime.Regions
-import scala.scalanative.unsafe.*
 
 /** Renders a [[View]] into the shim's retained node tree, with kyo-gpui's reactive regions (`kyo.gpui.runtime.Regions`) and
   * gpui-component's widgets (`native/src/kit.rs`).

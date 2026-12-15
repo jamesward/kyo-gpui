@@ -1,7 +1,6 @@
 package kyo.gpui.runtime
 
 import kyo.*
-import scala.scalanative.unsafe.*
 
 /** Runs a mounted tree in GPUI's headless `TestApp`: no display, no GPU, simulated input.
   *
@@ -10,8 +9,8 @@ import scala.scalanative.unsafe.*
 private[gpui] object Headless:
 
     private lazy val started: Unit =
-        Links.ensure()
-        Ffi.kg_set_event_callback(Events.callback)
+        Ffi.ensureLinked()
+        Ffi.kg_set_event_callback(Events.dispatch)
         val thread = new Thread(() => TestFfi.kg_test_loop(), "kyo-gpui-headless")
         thread.setDaemon(true)
         thread.start()
@@ -32,11 +31,7 @@ private[gpui] object Headless:
 
         /** Draws a frame and returns the tree with its layout. */
         def snapshot(using Frame): Snapshot < Sync =
-            Sync.defer {
-                val s = TestFfi.kg_test_snapshot()
-                try Snapshot.parse(fromCString(s))
-                finally TestFfi.kg_string_free(s)
-            }
+            Sync.defer(Snapshot.parse(TestFfi.kg_test_snapshot()))
 
         /** Polls [[snapshot]] until `p` holds or about five seconds pass, and returns the last one. */
         def await(p: Snapshot => Boolean)(using Frame): Snapshot < Async =
@@ -61,7 +56,7 @@ private[gpui] object Headless:
 
         /** Types `text` into the focused widget, one keystroke a character. */
         def typeText(text: String)(using Frame): Unit < Sync =
-            Sync.defer(Zone(TestFfi.kg_test_type(toCString(text))))
+            Sync.defer(TestFfi.kg_test_type(text))
 
         /** Whether `r` lies inside the window, so a user would see it. */
         def shows(r: Rect): Boolean = r.x >= 0 && r.y >= 0 && r.right <= width && r.bottom <= height

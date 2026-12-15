@@ -2,7 +2,6 @@ package kyo.gpui.runtime
 
 import kyo.*
 import kyo.gpui.runtime.FfiCodes.NodeKind
-import scala.scalanative.unsafe.*
 
 /** The retained tree's reactive building blocks.
   *
@@ -24,7 +23,7 @@ private[gpui] object Regions:
     def appendText(parent: Long, value: String)(using Frame): Unit < Sync =
         append(parent, NodeKind.Text)(setText(_, value)).unit
 
-    def setText(id: Long, value: String): Unit = Zone(Ffi.kg_node_set_text(id, toCString(value)))
+    def setText(id: Long, value: String): Unit = Ffi.kg_node_set_text(id, value)
 
     /** Appends a container styled by `layout` and forks `observe` on it, scoped to the enclosing render. */
     def region(parent: Long)(layout: Long => Unit)(observe: Long => Unit < Async)(using Frame): Unit < (Async & Scope) =

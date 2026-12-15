@@ -1,7 +1,6 @@
 package kyo.gpui.runtime
 
 import kyo.*
-import scala.scalanative.unsafe.*
 
 /** Runs GPUI's event loop with a mounted tree. */
 private[gpui] object EventLoop:
@@ -14,11 +13,11 @@ private[gpui] object EventLoop:
       */
     def run(title: String, width: Int, height: Int)(mount: => Unit < (Async & Scope))(using Frame): Boolean =
         import AllowUnsafe.embrace.danger
-        Links.ensure()
-        Ffi.kg_set_event_callback(Events.callback)
+        Ffi.ensureLinked()
+        Ffi.kg_set_event_callback(Events.dispatch)
         val app: Unit < Async = Scope.run(mount.andThen(Async.never))
         val fiber             = Sync.Unsafe.evalOrThrow(Fiber.initUnscoped(app))
-        val ok                = Zone(Ffi.kg_run(toCString(title), width.toFloat, height.toFloat))
+        val ok                = Ffi.kg_run(title, width.toFloat, height.toFloat)
         discard(fiber.unsafe.interrupt())
         ok
     end run

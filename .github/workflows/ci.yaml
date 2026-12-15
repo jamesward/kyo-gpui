@@ -70,6 +70,8 @@ jobs:
           native/target/kyo_gpui-test-support
           native/target/kyo_gpui_kit
           native/target/kyo_gpui_kit-test-support
+          native/target/kyo_gpui-shared
+          native/target/kyo_gpui_kit-shared
         key: cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}
         restore-keys: cargo-${{ matrix.platform }}-
     - name: Headless tests
@@ -98,19 +100,32 @@ jobs:
         name: e2e-${{ matrix.platform }}
         path: ${{ runner.temp }}/kyo-gpui-e2e*
         if-no-files-found: ignore
-    - name: Build the shims as assembly
+    - name: Build the shims as assembly and shared libraries
       if: inputs.release || github.event_name == 'schedule'
-      run: ./sbta --batch nativeAsm
-    - name: Package the jars
+      run: ./sbta --batch "nativeAsm; nativeShared"
+    - name: Publish the jars locally
       if: inputs.release || github.event_name == 'schedule'
-      run: ./sbta --batch package
-    - name: Link apps against the jars
+      run: ./sbta --batch 'set ThisBuild / version := "0.0.0-ci-SNAPSHOT"' publishLocal
+    - name: Build apps on the jars
       if: inputs.release || github.event_name == 'schedule'
       run: |-
-        mkdir -p it/consumer/lib
-        cp target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar it/consumer/lib/
-        cd it/consumer
-        ../../sbta --batch nativeLink
+        for app in hello-gpui hello-gpui-kit; do
+          (cd "it/$app" && ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile")
+        done
+      env:
+        KYO_GPUI_VERSION: 0.0.0-ci-SNAPSHOT
+    - name: Run an app on the JVM
+      if: (inputs.release || github.event_name == 'schedule') && runner.os == 'macOS'
+      run: |-
+        cd it/hello-gpui
+        ../../sbta --batch runReload
+        sleep 10
+        status=$(../../sbta --batch reloadStatus)
+        echo "$status"
+        ../../sbta --batch shutdown
+        echo "$status" | grep -q "reloadStatus \[compile/jvm\]: running"
+      env:
+        KYO_GPUI_VERSION: 0.0.0-ci-SNAPSHOT
     - if: inputs.release || github.event_name == 'schedule'
       uses: actions/upload-artifact@v4
       with:

@@ -34,18 +34,25 @@ val kyoVersion = "1.0.0-RC7"
 lazy val cargoBuild        = taskKey[File]("Builds this library's Rust GPUI shim (native/) for development")
 lazy val cargoBuildTest    = taskKey[File]("Builds this library's Rust GPUI shim with its headless test harness")
 lazy val cargoBuildRelease = taskKey[File]("Builds this library's size-optimized Rust GPUI shim")
+lazy val cargoBuildSharedRelease = taskKey[File]("Builds this library's size-optimized Rust GPUI shim as a shared library, for its JVM jar")
+
+/** The shared library next to a shim archive that `cargo` built with `sharedLib`. */
+def sharedLib(archive: File): File =
+  archive.getParentFile / (if (HostPlatform.current == HostPlatform.MacArm64) "libkyo_gpui.dylib" else "libkyo_gpui.so")
 
 def nativeDir = file(".").getAbsoluteFile / "native"
 
 // `cargo rustc` rather than `cargo build`, so rustc writes the system libraries the staticlib needs
 // to native-static-libs.txt next to it; the file stays from the last real build when cargo has
 // nothing to do. On macOS those are frameworks, which the link then needs (shimLibs).
-def cargo(log: sbt.Logger, targetDir: String, profile: String, features: Seq[String]): File = {
+// With `sharedLib`, the same rustc run also emits the shim as a shared library, which JVM builds load.
+def cargo(log: sbt.Logger, targetDir: String, profile: String, features: Seq[String], sharedLib: Boolean = false): File = {
   val out    = nativeDir / targetDir / profile
   val libs   = out / "native-static-libs.txt"
   val flags  = if (profile == "release") Seq("--release") else Nil
   val feats  = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
-  val args   = Seq("cargo", "rustc", "--lib", "--target-dir", targetDir) ++ flags ++ feats ++
+  val types  = if (sharedLib) Seq("--crate-type", "staticlib,cdylib") else Nil
+  val args   = Seq("cargo", "rustc", "--lib", "--target-dir", targetDir) ++ flags ++ feats ++ types ++
     Seq("--", s"--print=native-static-libs=${libs.getAbsolutePath}")
   val exit = Process(args, nativeDir) ! log
   if (exit != 0) sys.error(s"cargo rustc failed with exit code $exit")
@@ -206,9 +213,14 @@ def buildAsm(log: sbt.Logger, shim: String, features: Seq[String]): Seq[(File, S
 val prebuiltNativeDir = sys.env.get("KYO_GPUI_NATIVE_DIR").filter(_.nonEmpty).map(file)
 
 /** The settings of a library that carries a shim: `shim` names its build (kyo_gpui or kyo_gpui_kit), with Cargo `features`. */
+// The dev builds also emit a shared library in the same rustc run, for the JVM builds (jvmSettings).
 def shimSettings(shim: String, features: Seq[String], openssl: Boolean): Seq[Setting[?]] = Seq(
-  cargoBuild        := Def.uncached(cargo(streams.value.log, s"target/$shim", "debug", features)),
-  cargoBuildTest    := Def.uncached(cargo(streams.value.log, s"target/$shim-test-support", "debug", features :+ "test-support")),
+  cargoBuild        := Def.uncached(cargo(streams.value.log, s"target/$shim", "debug", features, sharedLib = true)),
+  cargoBuildTest    := Def.uncached(cargo(streams.value.log, s"target/$shim-test-support", "debug", features :+ "test-support", sharedLib = true)),
+  // Its own directory: the release staticlib and the assembly already take turns rebuilding the crate in target/<shim>.
+  cargoBuildSharedRelease := Def.uncached(
+    sharedLib(cargo(streams.value.log, s"target/$shim-shared", "release", features, sharedLib = true))
+  ),
   cargoBuildRelease := Def.uncached(cargo(streams.value.log, s"target/$shim", "release", features)),
   nativeAsm         := Def.uncached(buildAsm(streams.value.log, shim, features)),
   nativeSources := Def.uncached(Def.taskIf {
@@ -253,6 +265,8 @@ def native(id: String, dir: String): Project =
     .enablePlugins(ScalaNativePlugin)
     .settings(
       testFrameworks += new TestFramework("kyo.test.runner.NativeFramework"),
+      Compile / unmanagedSourceDirectories += baseDirectory.value / "src" / "main" / "scala-native",
+      Test / unmanagedSourceDirectories    += baseDirectory.value / "src" / "test" / "scala-native",
       libraryDependencies ++= testDependencies,
       // sbt 2 puts packaged jars on classpaths by default. The published jars carry their shims as
       // assembly (nativeAsm), and this build links the shim archives, so classpaths use class directories.
@@ -260,7 +274,7 @@ def native(id: String, dir: String): Project =
     )
 
 lazy val root = (project in file("."))
-  .aggregate(runtime, gpui, kit)
+  .aggregate(runtime, gpui, kit, runtimeJvm, gpuiJvm, kitJvm)
   .settings(
     thirdPartyLicenses := Def.uncached {
       val out  = licensesFile
@@ -299,6 +313,91 @@ lazy val kit = native("kit", "kit")
   .dependsOn(runtime % "compile->compile;test->test")
   .settings(name := "kyo-gpui-kit")
   .settings(shimSettings("kyo_gpui_kit", Seq("kit"), openssl = false))
+
+// ---- JVM builds, for development ----
+
+// Each library also builds for the JVM, from the same sources plus src/*/scala-jvm, with the shim as a
+// shared library loaded through the foreign function API (runtime's scala-jvm/Ffi.scala). Scala Native
+// stays what apps ship; the JVM builds make the edit-run loop and tests fast. Their jars
+// (<name>_3) carry this platform's release-built shared library, which NativeLibrary loads; this
+// build's own tests and runs point -Dkyo.gpui.library at the dev builds instead.
+// Their base directories hold nothing, so they live under target/.
+lazy val nativeShared  = taskKey[File]("Builds this platform's release shim as a shared library, with its SHA-256, into target/native-asm/<shim>/shared/<platform>/")
+lazy val shimResources = taskKey[Seq[(File, String)]]("Every platform's shared library and SHA-256 the JVM jar carries")
+
+def jvmJavaOptions: Seq[String] =
+  Seq("--enable-native-access=ALL-UNNAMED") ++ (if (HostPlatform.current == HostPlatform.MacArm64) Seq("-XstartOnFirstThread") else Nil)
+
+def jvm(id: String, lib: Project): Project = {
+  val src = lib.base.getAbsoluteFile / "src"
+  Project(id, file(s"target/jvm-projects/$id"))
+    .settings(
+      testFrameworks += new TestFramework("kyo.test.runner.SbtFramework"),
+      libraryDependencies ++= testDependencies,
+      Compile / unmanagedSourceDirectories   := Seq(src / "main" / "scala", src / "main" / "scala-jvm"),
+      Test / unmanagedSourceDirectories      := Seq(src / "test" / "scala", src / "test" / "scala-jvm"),
+      Compile / unmanagedResourceDirectories := Seq(src / "main" / "resources"),
+      Test / unmanagedResourceDirectories    := Seq(src / "test" / "resources"),
+      fork := true,
+      javaOptions ++= jvmJavaOptions,
+      // As in the native projects: class directories on classpaths, so tests don't package the jar (and its release shim).
+      exportJars := false,
+    )
+}
+
+/** A JVM library whose tests load `shim`'s test-support build, and whose jar carries `shim`'s release builds: this platform's, or
+  * with KYO_GPUI_NATIVE_DIR (the release job) every platform's from `<dir>/<shim>/shared/`, as CI's nativeShared wrote them.
+  */
+def jvmShimSettings(lib: Project, shim: String): Seq[Setting[?]] = Seq(
+  Test / javaOptions += s"-Dkyo.gpui.library=${sharedLib((lib / cargoBuildTest).value).getAbsolutePath}",
+  nativeShared := Def.uncached {
+    val so  = (lib / cargoBuildSharedRelease).value
+    val out = file(".").getAbsoluteFile / "target" / "native-asm" / shim / "shared" / HostPlatform.current.id
+    IO.createDirectory(out)
+    val copy = out / so.getName
+    IO.copyFile(so, copy)
+    val sha = java.security.MessageDigest.getInstance("SHA-256").digest(java.nio.file.Files.readAllBytes(copy.toPath)).map("%02x".format(_)).mkString
+    IO.write(out / s"${so.getName}.sha256", sha + "\n")
+    out
+  },
+  shimResources := Def.uncached(Def.taskIf {
+    if (prebuiltNativeDir.isDefined) {
+      val dir   = prebuiltNativeDir.get / shim / "shared"
+      val files = (dir * "*" * "libkyo_gpui.*").get().filter(_.isFile)
+      if (files.isEmpty) sys.error(s"$dir has no shared libraries")
+      files.map(f => f -> s"kyo-gpui-native/${f.getParentFile.getName}/${f.getName}")
+    } else {
+      val out = nativeShared.value
+      out.listFiles().toSeq.map(f => f -> s"kyo-gpui-native/${out.getName}/${f.getName}")
+    }
+  }.value),
+  Compile / packageBin / mappings ++= {
+    val converter = fileConverter.value
+    val shim      = shimResources.value.map { case (f, path) => converter.toVirtualFile(f.toPath) -> path }
+    shim :+ (converter.toVirtualFile(licensesFile.toPath) -> "META-INF/THIRD_PARTY_LICENSES.md")
+  },
+)
+
+lazy val runtimeJvm = jvm("runtimeJvm", runtime)
+  .settings(
+    name := "kyo-gpui-runtime",
+    libraryDependencies += "io.getkyo" %% "kyo-core" % kyoVersion,
+    // Its tests need a shim to link; it has none of its own, so it borrows kyo-gpui's.
+    Test / javaOptions += s"-Dkyo.gpui.library=${sharedLib((gpui / cargoBuildTest).value).getAbsolutePath}",
+  )
+
+lazy val gpuiJvm = jvm("gpuiJvm", gpui)
+  .dependsOn(runtimeJvm % "compile->compile;test->test")
+  .settings(
+    name := "kyo-gpui",
+    libraryDependencies += "io.getkyo" %% "kyo-ui" % kyoVersion,
+  )
+  .settings(jvmShimSettings(gpui, "kyo_gpui"))
+
+lazy val kitJvm = jvm("kitJvm", kit)
+  .dependsOn(runtimeJvm % "compile->compile;test->test")
+  .settings(name := "kyo-gpui-kit")
+  .settings(jvmShimSettings(kit, "kyo_gpui_kit"))
 
 // Runnable examples, one project each so each links its own binary (`./sbta counter/run`). Their
 // sources live in the library's src/test/scala/examples, so its tests use them too. Their base
@@ -432,7 +531,7 @@ root / examplesDistDocker := Def.uncached {
     s"""set -e
        |mkdir -p /work
        |tar -C /src --exclude=./target --exclude=./native/target --exclude=./project/target --exclude=./.bsp \\
-       |  --exclude=./it/consumer/target --exclude=./it/consumer/project/target -cf - . | tar -C /work -xf -
+       |  --exclude='./it/*/target' --exclude='./it/*/project/target' -cf - . | tar -C /work -xf -
        |cd /work
        |./sbta --batch examplesDist
        |cp target/dist/kyo-gpui-* /dist/

@@ -3,9 +3,8 @@ package kyo.gpui.runtime
 import java.util.concurrent.ConcurrentHashMap
 import kyo.*
 import kyo.gpui.runtime.FfiCodes.*
-import scala.scalanative.unsafe.*
 
-/** The event handlers of every node, and the C callback through which the shim reports pointer events on the GPUI main thread. */
+/** The event handlers of every node, and [[dispatch]], through which the shim reports pointer events on the GPUI main thread. */
 private[gpui] object Events:
 
     /** One node's handlers. */
@@ -25,10 +24,10 @@ private[gpui] object Events:
             else Sync.defer(discard(handlers.put(node, h))).andThen(Scope.ensure(Sync.defer(discard(handlers.remove(node)))))
         )
 
-    /** The C callback the shim calls on the GPUI main thread. It only starts a fiber, so it never blocks the UI thread. */
-    val callback: CFuncPtr2[Long, Int, Unit] = CFuncPtr2.fromScalaFunction[Long, Int, Unit]((node, kind) => dispatch(node, kind))
-
-    private def dispatch(node: Long, kind: Int): Unit =
+    /** The event callback (`Ffi.kg_set_event_callback`), called on the GPUI main thread. It only starts a fiber, so it never blocks
+      * the UI thread.
+      */
+    def dispatch(node: Long, kind: Int): Unit =
         val h = Option(handlers.get(node))
         if debug then java.lang.System.err.println(s"kyo-gpui: dispatch node=$node kind=$kind handlers=${h.nonEmpty}")
         h.foreach { h =>

@@ -76,7 +76,27 @@ programs.nix-ld.libraries = with pkgs; [
 
 - **End to end** (`./sbta e2e/test`): the examples run as native Wayland clients of a private, headless GNOME Shell with its own D-Bus session and Wayland socket, so it neither needs nor touches your desktop ([`GnomeSession`](e2e/src/main/scala/kyo/gpui/e2e/GnomeSession.scala), with kyo-system's `Command` for processes). The tests check GNOME's header bar and its close button on the counter, that Start fills the Workers progress bars, and that typing into the Greeter's input (on a virtual keyboard) shows its greeting. They use this build's development links, or with `KYO_GPUI_EXAMPLES=target/dist` the `examplesDist` binaries, as CI does. Each failure names the session directory with its screenshots and logs. [`WorkersLayout`](e2e/src/main/scala/kyo/gpui/e2e/WorkersLayout.scala) and [`GreeterLayout`](e2e/src/main/scala/kyo/gpui/e2e/GreeterLayout.scala) hold the positions they click and sample; update them when those examples' layouts change.
 - **The README's GIF** (`./sbta workersGif`): records the Workers example in the same private GNOME Shell and writes `assets/workers.gif`. Re-record it when the example or the window chrome changes.
-- **Using the published jars** (CI does this): `./sbta package`, copy the jars (`target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar`) into `it/consumer/lib/`, then `../../sbta nativeLink` in `it/consumer`, a separate build with no Rust step that links a kyo-gpui app and a kyo-gpui-kit app. After a release, `KYO_GPUI_VERSION=<version> ../../sbta nativeLink` there links them against that version from Maven Central instead (run `../../sbta shutdown` first if its sbt server is running, so it sees the variable).
+- **Using the published jars** (CI's release path does this): `it/hello-gpui` (a kyo-gpui app) and `it/hello-gpui-kit` (a kyo-gpui-kit app) are separate builds with no Rust step, each like one user's project, on a published version (`KYO_GPUI_VERSION`, default the latest release). Each has a JVM root project (`jvm`) and a Scala Native one (`native`) on the same sources; see [JVM builds](#jvm-builds-for-development). CI publishes this build locally as `0.0.0-ci-SNAPSHOT`, then links both `native` projects and compiles both roots against it.
+
+## JVM builds, for development
+
+Each library also builds for the JVM (`runtimeJvm`, `gpuiJvm`, `kitJvm`, published as `<name>_3`), from the same sources plus `src/*/scala-jvm`. Scala Native stays what apps ship; the JVM builds make the edit-run loop and tests fast. The only platform-specific code is the shim's bindings: `FfiApi` in `runtime/src/main/scala` is implemented by `scala-native/Ffi.scala` (`@extern`, linked into the app) and `scala-jvm/Ffi.scala` (the shim as a shared library, called through Java's foreign function API, with upcall stubs for its callbacks); the test harness's `TestFfiApi` likewise.
+
+- **The shared library:** the dev and test-support cargo builds also emit `libkyo_gpui.so` (`.dylib` on macOS) in the same rustc run, and this build's JVM tests load it with `-Dkyo.gpui.library=<file>`. `nativeShared` builds the release one into `target/native-asm/<shim>/shared/<platform>/` with its SHA-256; each JVM jar carries every platform's under `kyo-gpui-native/<platform>/`, and `NativeLibrary` copies it to `~/.cache/kyo-gpui/<sha256>/` (`~/Library/Caches` on macOS) and loads it from there.
+- **JVM options:** `--enable-native-access=ALL-UNNAMED`, and on macOS `-XstartOnFirstThread`, since AppKit only runs on the process's first thread.
+- **Tests:** `./sbta test` runs every library's tests on both platforms; `./sbta gpuiJvm/test` (or `kitJvm/test`) runs one library's on the JVM only, in seconds once compiled.
+- **Apps:** a flat `build.sbt` whose bare settings (name, Scala version, `%%` dependencies) apply to two projects on the same sources: the root, `jvm`, and `native`, which enables `ScalaNativePlugin` and points `sourceDirectory` at the root's. `%%` resolves each project's dependencies for its platform, so `"com.jamesward" %% "kyo-gpui"` is `kyo-gpui_3` at the root. The root is the default project, so plain `run`, `test` and `~runReload` run on the JVM, and `native/nativeLink` builds what ships. The root needs `fork := true`, the JVM options above, and kyo-test's `kyo.test.runner.SbtFramework` (`native`'s is `NativeFramework`); `native` disables sbt-reload, which only restarts JVM apps. With [sbt-reload](https://github.com/jamesward/sbt-reload), `~runReload` restarts the app on each change: about 6 s from an edit to the new window, against 22–44 s for a Scala Native relink. sbt 2's [project matrix](https://www.scala-sbt.org/2.x/docs/en/concepts/cross-building.html) does the same with generated names (`hello`, `helloNative`) and per-platform source directories, if an app needs platform-specific code.
+
+In `it/hello-gpui` or `it/hello-gpui-kit`:
+
+```bash
+cd it/hello-gpui
+KYO_GPUI_VERSION=<version> ../../sbta ~runReload          # on the JVM, restarting on each change
+KYO_GPUI_VERSION=<version> ../../sbta test                 # tests on the JVM
+KYO_GPUI_VERSION=<version> ../../sbta native/nativeLink    # on Scala Native, what ships
+```
+
+`KYO_GPUI_VERSION` defaults to the latest release on Maven Central. To try this repo's changes, `./sbta publishLocal` here and use the version it prints (`show gpui/version`). sbt 2's server keeps its environment, so run `../../sbta shutdown` there after changing the variable.
 
 ## Third-party licenses
 
@@ -84,14 +104,14 @@ programs.nix-ld.libraries = with pkgs; [
 
 ## sbt 2 caching in this build
 
-sbt 2 caches tasks by their inputs, and a value a task captures from a method's parameter isn't one. A task set in a helper that several projects call (`example`, `shimSettings`, it/consumer's `app`) therefore needs `Def.uncached`, or every project gets the first value computed. `Compile / mainClass` and `unmanagedJars` are such tasks. Bare settings in `build.sbt` apply to every project, so the build has none besides `ThisBuild`'s.
+sbt 2 caches tasks by their inputs, and a value a task captures from a method's parameter isn't one. A task set in a helper that several projects call (`example`, `shimSettings`, `jvm`) therefore needs `Def.uncached`, or every project gets the first value computed. `Compile / mainClass` and `unmanagedJars` are such tasks. Bare settings in `build.sbt` apply to every project, so the build has none besides `ThisBuild`'s.
 
 ## CI and releasing
 
 [`ci.pkl`](.github/workflows/ci.pkl) has one job per platform (Linux x86_64 on `ubuntu-24.04`, macOS arm64 on `macos-15`), on stock runners without Nix. Its matrix fails fast, so a failure on one platform cancels the other. It has two paths:
 
 - **Quick** (pushes to `main` and pull requests): the headless tests, and the e2e tests against the development links.
-- **Release** (`release: true` from the release workflow, weekly on Mondays, and on demand with `gh workflow run ci.yaml`): the headless tests, `examplesDist`, the e2e tests against those binaries, `nativeAsm`, `package`, and linking `it/consumer` against the jars. It then uploads its shim sources (`native-<platform>`) and example binaries (`examples-<platform>`) as artifacts. Run it on demand before tagging after changes that only the release build exercises: link options, LTO, packaging, the macOS OpenSSL link, the portability checks.
+- **Release** (`release: true` from the release workflow, weekly on Mondays, and on demand with `gh workflow run ci.yaml`): the headless tests, `examplesDist`, the e2e tests against those binaries, `nativeAsm` and `nativeShared`, `publishLocal`, and building `it/hello-gpui` and `it/hello-gpui-kit` against those jars. It then uploads its shim sources (`native-<platform>`) and example binaries (`examples-<platform>`) as artifacts. Run it on demand before tagging after changes that only the release build exercises: link options, LTO, packaging, the macOS OpenSSL link, the portability checks.
 
 [`release.pkl`](.github/workflows/release.pkl) runs on a `v<major>.<minor>.<patch>` tag. It calls `ci.yaml` with `release: true`, so the release builds and tests exactly what CI's release path does, and only when every platform passes does its publish job run: it downloads the artifacts, points `KYO_GPUI_NATIVE_DIR` at the shim sources so `packageBin` puts every platform's into each jar without building (the publish job has no Rust toolchain or system libraries), publishes kyo-gpui-runtime, kyo-gpui and kyo-gpui-kit to Maven Central with sbt-ci-release (versioned from the tag), and attaches every platform's example binaries to a GitHub release.
 

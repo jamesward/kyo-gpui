@@ -7,7 +7,6 @@ import kyo.gpui.kit.Input
 import kyo.gpui.runtime.Ffi
 import kyo.gpui.runtime.FfiCodes.*
 import kyo.gpui.runtime.Regions
-import scala.scalanative.unsafe.*
 
 /** Text inputs bound both ways to a `SignalRef[String]`.
   *
@@ -57,18 +56,16 @@ private[kit] object Inputs:
     }
 
     /** Called on the GPUI main thread as the user edits an input. Sets the ref there and then, so edits apply in order. */
-    val textCallback: CFuncPtr3[Long, Int, CString, Unit] = CFuncPtr3.fromScalaFunction[Long, Int, CString, Unit] { (key, kind, text) =>
+    def textCallback(key: Long, kind: Int, value: String): Unit =
         if kind == Event.Change then
             Option(byKey.get(key)).foreach { b =>
                 import AllowUnsafe.embrace.danger
                 given Frame = Frame.internal
-                val value   = fromCString(text)
                 b.reported = value
                 discard(Sync.Unsafe.evalOrThrow(b.ref.set(value)))
             }
-    }
 
-    private def setValue(id: Long, value: String): Unit = Zone(Ffi.kg_widget_set_value(id, toCString(value)))
+    private def setValue(id: Long, value: String): Unit = Ffi.kg_widget_set_value(id, value)
 
     /** Appends an input showing the ref's value and pushes the ref's later values to it for the rest of the enclosing `Scope`,
       * skipping the text the widget itself just reported, so typing never moves the caret. It reads the ref's latest value rather
@@ -81,7 +78,7 @@ private[kit] object Inputs:
             _       <- Scope.ensure(Sync.defer(release(b)))
             id <- KitBackend.widget(parent, Widget.Input) { id =>
                 Ffi.kg_widget_set_key(id, b.key)
-                Zone(Ffi.kg_widget_set_placeholder(id, toCString(i.placeholder)))
+                Ffi.kg_widget_set_placeholder(id, i.placeholder)
                 setValue(id, initial)
             }
             _ <- Fiber.init(i.value.observe { _ =>
