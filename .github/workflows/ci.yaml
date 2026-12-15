@@ -25,6 +25,17 @@ jobs:
     - uses: actions/checkout@v7
       with:
         fetch-depth: 0
+    - name: Free disk space
+      if: runner.os == 'Linux'
+      run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+    - name: Add swap
+      if: runner.os == 'Linux'
+      run: |-
+        sudo fallocate -l 16G /mnt/kyo-gpui.swap
+        sudo chmod 600 /mnt/kyo-gpui.swap
+        sudo mkswap /mnt/kyo-gpui.swap
+        sudo swapon /mnt/kyo-gpui.swap
+        free -m
     - name: Install Ubuntu packages
       if: runner.os == 'Linux'
       run: |-
@@ -44,7 +55,10 @@ jobs:
       with:
         path: |-
           ~/.cargo/registry
-          native/target
+          native/target/kyo_gpui
+          native/target/kyo_gpui-test-support
+          native/target/kyo_gpui_kit
+          native/target/kyo_gpui_kit-test-support
         key: cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}
         restore-keys: cargo-${{ matrix.platform }}-
     - name: Headless tests
@@ -56,6 +70,9 @@ jobs:
       env:
         KYO_GPUI_EXAMPLES: target/dist
         TMPDIR: ${{ runner.temp }}
+    - name: Disk and memory after a failure
+      if: failure()
+      run: df -h; free -m 2>/dev/null || vm_stat; du -sh native/target/* target/out 2>/dev/null || true
     - name: Keep the e2e screenshots and logs
       if: failure()
       uses: actions/upload-artifact@v4

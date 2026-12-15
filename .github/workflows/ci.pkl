@@ -51,6 +51,25 @@ jobs {
         }
       }
       new {
+        // The shims build six ways (dev, tests and release, for each library); free the runner's
+        // preinstalled toolchains this build doesn't use.
+        name = "Free disk space"
+        `if` = linux
+        run = "sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /"
+      }
+      new {
+        // Release links run clang's full LTO beside sbt's JVM; swap keeps a peak from killing them.
+        name = "Add swap"
+        `if` = linux
+        run = """
+          sudo fallocate -l 16G /mnt/kyo-gpui.swap
+          sudo chmod 600 /mnt/kyo-gpui.swap
+          sudo mkswap /mnt/kyo-gpui.swap
+          sudo swapon /mnt/kyo-gpui.swap
+          free -m
+          """
+      }
+      new {
         name = "Install Ubuntu packages"
         `if` = linux
         run = """
@@ -78,9 +97,13 @@ jobs {
       new {
         uses = "actions/cache@v4"
         with {
+          // Each library's shim builds (release and assembly share one); not older layouts' directories.
           ["path"] = """
             ~/.cargo/registry
-            native/target
+            native/target/kyo_gpui
+            native/target/kyo_gpui-test-support
+            native/target/kyo_gpui_kit
+            native/target/kyo_gpui_kit-test-support
             """
           ["key"] = "cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}"
           ["restore-keys"] = "cargo-${{ matrix.platform }}-"
@@ -103,6 +126,11 @@ jobs {
           // The e2e sessions keep their screenshots and logs here, for the upload on failure.
           ["TMPDIR"] = "${{ runner.temp }}"
         }
+      }
+      new {
+        name = "Disk and memory after a failure"
+        `if` = "failure()"
+        run = "df -h; free -m 2>/dev/null || vm_stat; du -sh native/target/* target/out 2>/dev/null || true"
       }
       new {
         name = "Keep the e2e screenshots and logs"

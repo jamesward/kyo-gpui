@@ -153,8 +153,10 @@ def writeAsm(emitted: File, out: File, shim: String, platform: HostPlatform, lin
 
 def buildAsm(log: sbt.Logger, shim: String, features: Seq[String]): Seq[(File, String)] = {
   val platform  = HostPlatform.current
-  val targetDir = s"target/$shim-asm"
-  val libs      = nativeDir / targetDir / "native-static-libs.txt"
+  // The release build's directory: only the shim crate itself differs (it emits assembly), so its
+  // dependencies build once for both, which saves CI a full build and its disk space.
+  val targetDir = s"target/$shim"
+  val libs      = nativeDir / targetDir / "release" / "native-static-libs-asm.txt"
   val feats     = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
   val exit = Process(
     Seq("cargo", "rustc", "--lib", "--release", "--target-dir", targetDir) ++ feats ++
@@ -162,7 +164,7 @@ def buildAsm(log: sbt.Logger, shim: String, features: Seq[String]): Seq[(File, S
     nativeDir
   ) ! log
   if (exit != 0) sys.error(s"cargo rustc failed with exit code $exit")
-  val emitted = ((nativeDir / targetDir) ** "kyo_gpui-*.s").get().sortBy(_.lastModified).lastOption
+  val emitted = ((nativeDir / targetDir / "release") ** "kyo_gpui-*.s").get().sortBy(_.lastModified).lastOption
     .getOrElse(sys.error("cargo rustc emitted no kyo_gpui-*.s"))
 
   val out = file(".").getAbsoluteFile / "target" / "native-asm" / shim
