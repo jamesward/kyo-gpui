@@ -1,7 +1,7 @@
 // pkl eval -f yaml -o release.yaml release.pkl
 //
-// On a v* tag: runs the CI workflow (every platform's tests, example binaries and shim assembly,
-// uploaded as artifacts), then, once all platforms pass, publishes kyo-gpui-runtime, and kyo-gpui and
+// On a v* tag: runs the CI workflow's release path (every platform's tests, size-optimized example
+// binaries and shim assembly, uploaded as artifacts), then, once all platforms pass, publishes kyo-gpui-runtime, and kyo-gpui and
 // kyo-gpui-kit with every platform's assembly, to Maven Central and attaches every platform's example
 // binaries to a GitHub release.
 
@@ -18,6 +18,9 @@ on {
 jobs {
   ["test"] {
     uses = "./.github/workflows/ci.yaml"
+    with {
+      ["release"] = true
+    }
   }
   ["publish"] {
     needs = "test"

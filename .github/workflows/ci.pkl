@@ -1,9 +1,11 @@
 // pkl eval -f yaml -o ci.yaml ci.pkl
 //
-// Tests on every platform, builds the example binaries and each library's shim assembly there, and
-// uploads them as artifacts. Pushes and pull requests run it; release.pkl calls it (workflow_call) and
-// publishes from its artifacts. The matrix fails fast, so a failure on one platform cancels the
-// others. A plain Pkl module rather than an amend of pklgha's GitHubAction.pkl, whose Job has no
+// Tests on every platform. Pushes and pull requests run the quick path: the headless tests, and the
+// e2e tests against the development links. The release path (release.pkl calls this with
+// `release: true`, and it also runs weekly and on demand) instead builds the size-optimized example
+// binaries and tests those, then builds each library's shim assembly, packages the jars, links apps
+// against them, and uploads the binaries and assembly as artifacts, which release.pkl publishes.
+// The matrix fails fast, so a failure on one platform cancels the others. A plain Pkl module rather than an amend of pklgha's GitHubAction.pkl, whose Job has no
 // strategy for a matrix.
 //
 // CI runs on stock runners (no Nix), so the binaries it builds are the ones typical systems run.
@@ -18,7 +20,28 @@ on {
     }
   }
   pull_request {}
-  workflow_call {}
+  workflow_call {
+    inputs {
+      ["release"] {
+        description = "Build, test and upload the release binaries, assembly and jars"
+        type = "boolean"
+        default = false
+      }
+    }
+  }
+  // The release path without a release, to check it before tagging.
+  workflow_dispatch {
+    inputs {
+      ["release"] {
+        description = "Build, test and upload the release binaries, assembly and jars"
+        type = "boolean"
+        default = true
+      }
+    }
+  }
+  schedule {
+    new { cron = "0 6 * * 1" }
+  }
 }
 
 concurrency {
@@ -28,6 +51,8 @@ concurrency {
 
 local linux = "runner.os == 'Linux'"
 local macos = "runner.os == 'macOS'"
+local release = "inputs.release || github.event_name == 'schedule'"
+local quick = "!(\(release))"
 
 jobs {
   ["test"] {
@@ -60,7 +85,7 @@ jobs {
       new {
         // Release links run clang's full LTO beside sbt's JVM; swap keeps a peak from killing them.
         name = "Add swap"
-        `if` = linux
+        `if` = "\(linux) && (\(release))"
         run = """
           sudo fallocate -l 16G /mnt/kyo-gpui.swap
           sudo chmod 600 /mnt/kyo-gpui.swap
@@ -114,12 +139,22 @@ jobs {
         run = "./sbta --batch \"Test / compile; testFull\""
       }
       new {
+        // In a headless GNOME Shell on Linux; launched in the runner's desktop session on macOS.
+        name = "Test the development binaries"
+        `if` = quick
+        run = "./sbta --batch \"e2e / testFull\""
+        env {
+          ["TMPDIR"] = "${{ runner.temp }}"
+        }
+      }
+      new {
         name = "Build the example binaries"
+        `if` = release
         run = "./sbta --batch examplesDist"
       }
       new {
-        // In a headless GNOME Shell on Linux; launched in the runner's desktop session on macOS.
         name = "Test the example binaries"
+        `if` = release
         run = "./sbta --batch \"e2e / testFull\""
         env {
           ["KYO_GPUI_EXAMPLES"] = "target/dist"
@@ -144,16 +179,19 @@ jobs {
       }
       new {
         name = "Build the shims as assembly"
+        `if` = release
         run = "./sbta --batch nativeAsm"
       }
       new {
         name = "Package the jars"
+        `if` = release
         run = "./sbta --batch package"
       }
       new {
         // it/consumer is its own sbt build with no cargo step: a kyo-gpui app and a kyo-gpui-kit app
         // that link the shims from the jars.
         name = "Link apps against the jars"
+        `if` = release
         run = """
           mkdir -p it/consumer/lib
           cp target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar it/consumer/lib/
@@ -162,6 +200,7 @@ jobs {
           """
       }
       new {
+        `if` = release
         uses = "actions/upload-artifact@v4"
         with {
           ["name"] = "native-${{ matrix.platform }}"
@@ -170,6 +209,7 @@ jobs {
         }
       }
       new {
+        `if` = release
         uses = "actions/upload-artifact@v4"
         with {
           ["name"] = "examples-${{ matrix.platform }}"

@@ -5,7 +5,18 @@ name: CI
     branches:
     - main
   pull_request: {}
-  workflow_call: {}
+  workflow_call:
+    inputs:
+      release:
+        description: Build, test and upload the release binaries, assembly and jars
+        type: boolean
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build, test and upload the release binaries, assembly and jars
+        type: boolean
+  schedule:
+  - cron: 0 6 * * 1
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -29,7 +40,7 @@ jobs:
       if: runner.os == 'Linux'
       run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
     - name: Add swap
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && (inputs.release || github.event_name == 'schedule')
       run: |-
         sudo fallocate -l 16G /mnt/kyo-gpui.swap
         sudo chmod 600 /mnt/kyo-gpui.swap
@@ -63,9 +74,16 @@ jobs:
         restore-keys: cargo-${{ matrix.platform }}-
     - name: Headless tests
       run: ./sbta --batch "Test / compile; testFull"
+    - name: Test the development binaries
+      if: '!(inputs.release || github.event_name == ''schedule'')'
+      run: ./sbta --batch "e2e / testFull"
+      env:
+        TMPDIR: ${{ runner.temp }}
     - name: Build the example binaries
+      if: inputs.release || github.event_name == 'schedule'
       run: ./sbta --batch examplesDist
     - name: Test the example binaries
+      if: inputs.release || github.event_name == 'schedule'
       run: ./sbta --batch "e2e / testFull"
       env:
         KYO_GPUI_EXAMPLES: target/dist
@@ -81,21 +99,26 @@ jobs:
         path: ${{ runner.temp }}/kyo-gpui-e2e*
         if-no-files-found: ignore
     - name: Build the shims as assembly
+      if: inputs.release || github.event_name == 'schedule'
       run: ./sbta --batch nativeAsm
     - name: Package the jars
+      if: inputs.release || github.event_name == 'schedule'
       run: ./sbta --batch package
     - name: Link apps against the jars
+      if: inputs.release || github.event_name == 'schedule'
       run: |-
         mkdir -p it/consumer/lib
         cp target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar it/consumer/lib/
         cd it/consumer
         ../../sbta --batch nativeLink
-    - uses: actions/upload-artifact@v4
+    - if: inputs.release || github.event_name == 'schedule'
+      uses: actions/upload-artifact@v4
       with:
         name: native-${{ matrix.platform }}
         path: target/native-asm/
         if-no-files-found: error
-    - uses: actions/upload-artifact@v4
+    - if: inputs.release || github.event_name == 'schedule'
+      uses: actions/upload-artifact@v4
       with:
         name: examples-${{ matrix.platform }}
         path: target/dist/kyo-gpui-*
