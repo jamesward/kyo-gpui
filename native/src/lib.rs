@@ -16,19 +16,27 @@ use std::sync::{LazyLock, Mutex, MutexGuard, OnceLock};
 use futures::StreamExt;
 use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui::{
-    AbsoluteLength, AnyElement, App, AppContext, Bounds, Context, CursorStyle, DefiniteLength,
+    AbsoluteLength, AnyElement, App, Bounds, Context, CursorStyle, DefiniteLength,
     ElementId, FontWeight, InteractiveElement, IntoElement, Length, Overflow, ParentElement,
-    QuitMode, Render, SharedString, StatefulInteractiveElement, StyleRefinement, Styled, TaskExt,
+    QuitMode, Render, SharedString, StatefulInteractiveElement, StyleRefinement, Styled,
     TitlebarOptions, Window, WindowBounds, WindowOptions, div, px, relative, rgba, size,
 };
+#[cfg(not(feature = "kit"))]
+use gpui::{AppContext, TaskExt};
 use gpui_platform::application;
 
 #[cfg(feature = "test-support")]
 mod testing;
 
-/// Node kinds, matching `kyo.gpui.internal.Ffi.NodeKind`.
+#[cfg(feature = "kit")]
+mod kit;
+
+/// Node kinds, matching `kyo.gpui.internal.FfiCodes.NodeKind`.
 const KIND_ELEMENT: u32 = 0;
 const KIND_TEXT: u32 = 1;
+/// A gpui-component widget (kyo-gpui-kit); `Node::widget` says which. Renders as nothing without
+/// the `kit` feature.
+const KIND_WIDGET: u32 = 2;
 
 /// Listener bits for `kg_node_set_listeners`.
 const LISTEN_CLICK: u32 = 1;
@@ -38,6 +46,9 @@ const LISTEN_HOVER: u32 = 2;
 const EVENT_CLICK: u32 = 0;
 const EVENT_HOVER_ENTER: u32 = 1;
 const EVENT_HOVER_LEAVE: u32 = 2;
+/// A widget's text changed (kit inputs); passed to the text callback with the new text.
+#[cfg_attr(not(feature = "kit"), allow(dead_code))]
+const EVENT_CHANGE: u32 = 3;
 
 /// Style states for `kg_style_set`.
 const STATE_BASE: u32 = 0;
@@ -45,6 +56,7 @@ const STATE_HOVER: u32 = 1;
 const STATE_ACTIVE: u32 = 2;
 
 pub type EventCallback = extern "C" fn(node: u64, kind: u32);
+pub type TextCallback = extern "C" fn(node: u64, kind: u32, text: *const c_char);
 
 struct Node {
     kind: u32,
@@ -55,6 +67,15 @@ struct Node {
     listeners: u32,
     parent: Option<u64>,
     children: Vec<u64>,
+    /// Widget nodes: which widget, its variant, its placeholder, and the value Scala last set
+    /// with the number of times it set one, so the widget applies each new value once. `key`
+    /// names the widget's state (0: the node id), so a new node with the same key keeps it.
+    widget: u32,
+    key: u64,
+    variant: u32,
+    placeholder: SharedString,
+    value: SharedString,
+    value_version: u64,
 }
 
 impl Node {
@@ -68,6 +89,12 @@ impl Node {
             listeners: 0,
             parent: None,
             children: Vec::new(),
+            widget: 0,
+            key: 0,
+            variant: 0,
+            placeholder: SharedString::default(),
+            value: SharedString::default(),
+            value_version: 0,
         }
     }
 }
@@ -116,6 +143,7 @@ fn record_children_bounds(el: gpui::Div, ids: Vec<u64>) -> gpui::Div {
 static TREE: LazyLock<Mutex<Tree>> = LazyLock::new(|| Mutex::new(Tree::default()));
 static WAKE: OnceLock<UnboundedSender<()>> = OnceLock::new();
 static CALLBACK: OnceLock<EventCallback> = OnceLock::new();
+static TEXT_CALLBACK: OnceLock<TextCallback> = OnceLock::new();
 
 fn tree() -> MutexGuard<'static, Tree> {
     // A panic while holding the lock leaves the tree usable for display; keep going.
@@ -130,6 +158,14 @@ fn fire(node: u64, kind: u32) {
     }
     if let Some(cb) = CALLBACK.get() {
         cb(node, kind);
+    }
+}
+
+#[cfg_attr(not(feature = "kit"), allow(dead_code))]
+fn fire_text(node: u64, kind: u32, text: &str) {
+    if let Some(cb) = TEXT_CALLBACK.get() {
+        let text = std::ffi::CString::new(text.replace('\0', "")).unwrap_or_default();
+        cb(node, kind, text.as_ptr());
     }
 }
 
@@ -149,7 +185,7 @@ pub extern "C" fn kg_node_create(kind: u32) -> u64 {
     let mut t = tree();
     t.next_id += 1;
     let id = t.next_id;
-    let kind = if kind == KIND_TEXT { KIND_TEXT } else { KIND_ELEMENT };
+    let kind = if kind == KIND_TEXT || kind == KIND_WIDGET { kind } else { KIND_ELEMENT };
     t.nodes.insert(id, Node::new(kind));
     id
 }
@@ -472,6 +508,62 @@ pub extern "C" fn kg_set_event_callback(cb: EventCallback) {
     let _ = CALLBACK.set(cb);
 }
 
+/// The callback for events that carry text, such as an input's new value.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_set_text_callback(cb: TextCallback) {
+    let _ = TEXT_CALLBACK.set(cb);
+}
+
+// ---- Widget nodes (kyo-gpui-kit) ----
+
+/// Makes a `KIND_WIDGET` node the widget `widget` (codes in src/kit.rs).
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_widget_set_kind(id: u64, widget: u32) {
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.widget = widget;
+    }
+}
+
+/// Names the state of a stateful widget (an input). A widget created with the key of one that is
+/// still in the tree, or was until this frame, takes over its state: text, caret, focus. Text
+/// events for it carry the key instead of the node id. 0 (the default) uses the node id.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_widget_set_key(id: u64, key: u64) {
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.key = key;
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_widget_set_variant(id: u64, variant: u32) {
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.variant = variant;
+    }
+}
+
+/// # Safety
+/// `text` must be null or a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_widget_set_placeholder(id: u64, text: *const c_char) {
+    let s = unsafe { read_str(text) };
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.placeholder = s.into();
+    }
+}
+
+/// Sets an input widget's value; the widget applies it on the next frame without reporting a change.
+///
+/// # Safety
+/// `text` must be null or a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_widget_set_value(id: u64, text: *const c_char) {
+    let s = unsafe { read_str(text) };
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.value = s.into();
+        n.value_version += 1;
+    }
+}
+
 /// Asks the GPUI main loop to redraw. Safe to call from any thread; a no-op before `kg_run`.
 #[unsafe(no_mangle)]
 pub extern "C" fn kg_commit() {
@@ -482,12 +574,18 @@ pub extern "C" fn kg_commit() {
 
 struct RootView;
 
-fn build(t: &Tree, id: u64) -> AnyElement {
+fn build(t: &Tree, id: u64, window: &mut Window, cx: &mut App) -> AnyElement {
     let Some(n) = t.nodes.get(&id) else {
         return div().into_any_element();
     };
     if n.kind == KIND_TEXT {
         return n.text.clone().into_any_element();
+    }
+    if n.kind == KIND_WIDGET {
+        #[cfg(feature = "kit")]
+        return kit::build(id, n, window, cx);
+        #[cfg(not(feature = "kit"))]
+        return div().into_any_element();
     }
     let mut el = div();
     *el.style() = n.style.clone();
@@ -497,7 +595,8 @@ fn build(t: &Tree, id: u64) -> AnyElement {
     if RECORD_BOUNDS.load(Ordering::Relaxed) {
         el = record_children_bounds(el, n.children.clone());
     }
-    el = el.children(n.children.iter().map(|c| build(t, *c)));
+    let children: Vec<AnyElement> = n.children.iter().map(|c| build(t, *c, window, cx)).collect();
+    el = el.children(children);
 
     if n.listeners == 0 && n.active.is_none() {
         return el.into_any_element();
@@ -518,9 +617,11 @@ fn build(t: &Tree, id: u64) -> AnyElement {
 }
 
 impl Render for RootView {
-    fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tree();
-        let content = t.root.map(|r| build(&t, r));
+        let content = t.root.map(|r| build(&t, r, window, cx));
+        #[cfg(feature = "kit")]
+        kit::retain(&t);
         let mut el = div().size_full();
         if let (Some(r), true) = (t.root, RECORD_BOUNDS.load(Ordering::Relaxed)) {
             el = record_children_bounds(el, vec![r]);
@@ -549,22 +650,23 @@ fn run(title: SharedString, width: f32, height: f32) -> bool {
         return false;
     }
 
-    application()
-        .with_quit_mode(QuitMode::LastWindowClosed)
-        .run(move |cx: &mut App| {
+    let app = application().with_quit_mode(QuitMode::LastWindowClosed);
+    #[cfg(feature = "kit")]
+    let app = app.with_assets(gpui_kit_assets::Assets);
+    app.run(move |cx: &mut App| {
             let bounds = Bounds::centered(None, size(px(width), px(height)), cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    titlebar: Some(TitlebarOptions {
-                        title: Some(title),
-                        ..Default::default()
-                    }),
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some(title),
                     ..Default::default()
-                },
-                |_, cx| cx.new(|_| RootView),
-            )
-            .detach_and_log_err(cx);
+                }),
+                ..Default::default()
+            };
+            #[cfg(not(feature = "kit"))]
+            cx.open_window(options, |_, cx| cx.new(|_| RootView)).detach_and_log_err(cx);
+            #[cfg(feature = "kit")]
+            kit::open_window(options, cx);
 
             cx.spawn(async move |cx| {
                 while rx.next().await.is_some() {

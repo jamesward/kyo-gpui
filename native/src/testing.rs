@@ -11,6 +11,8 @@ use std::fmt::Write;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
 use gpui::{MouseButton, TestApp, TestAppWindow, point};
+#[cfg(feature = "kit")]
+use gpui::AppContext;
 
 use super::*;
 
@@ -19,6 +21,7 @@ enum Cmd {
     Draw,
     Click(f32, f32),
     Hover(f32, f32),
+    Type(String),
     Stop,
 }
 
@@ -39,9 +42,15 @@ fn call(cmd: Cmd) {
     }
 }
 
+/// The window's root view: [`RootView`], inside gpui-component's `Root` for kit builds.
+#[cfg(not(feature = "kit"))]
+type WindowRoot = RootView;
+#[cfg(feature = "kit")]
+type WindowRoot = gpui_component::Root;
+
 struct Harness {
     app: TestApp,
-    window: Option<TestAppWindow<RootView>>,
+    window: Option<TestAppWindow<WindowRoot>>,
 }
 
 impl Harness {
@@ -59,7 +68,14 @@ impl Harness {
         }
         let bounds = Bounds { origin: point(px(0.), px(0.)), size: size(px(width), px(height)) };
         let options = WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() };
-        self.window = Some(self.app.open_window_with_options(options, |_, _| RootView));
+        #[cfg(not(feature = "kit"))]
+        let window = self.app.open_window_with_options(options, |_, _| RootView);
+        #[cfg(feature = "kit")]
+        let window = self.app.open_window_with_options(options, |window, cx| {
+            let view = cx.new(|_| RootView);
+            gpui_component::Root::new(view, window, cx)
+        });
+        self.window = Some(window);
         self.draw();
     }
 
@@ -75,6 +91,15 @@ impl Harness {
         }
         self.app.run_until_parked();
     }
+
+    /// Types `text` into the focused element, one keystroke a character.
+    fn type_text(&mut self, text: &str) {
+        self.draw();
+        if let Some(w) = self.window.as_mut() {
+            w.simulate_input(text);
+        }
+        self.draw();
+    }
 }
 
 /// Runs the harness on the calling thread until [`kg_test_stop`]. Call it once per process, from a
@@ -87,6 +112,8 @@ pub extern "C" fn kg_test_loop() {
     };
     RECORD_BOUNDS.store(true, Ordering::Relaxed);
     let mut h = Harness { app: TestApp::new(), window: None };
+    #[cfg(feature = "kit")]
+    h.app.update(gpui_component::init);
     while let Ok((cmd, done)) = rx.recv() {
         let stop = matches!(cmd, Cmd::Stop);
         match cmd {
@@ -94,6 +121,7 @@ pub extern "C" fn kg_test_loop() {
             Cmd::Draw => h.draw(),
             Cmd::Click(x, y) => h.pointer(x, y, true),
             Cmd::Hover(x, y) => h.pointer(x, y, false),
+            Cmd::Type(text) => h.type_text(&text),
             Cmd::Stop => {}
         }
         let _ = done.send(());
@@ -119,6 +147,15 @@ pub extern "C" fn kg_test_click(x: f32, y: f32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn kg_test_hover(x: f32, y: f32) {
     call(Cmd::Hover(x, y));
+}
+
+/// Types `text` into the focused element.
+///
+/// # Safety
+/// `text` must be null or a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_test_type(text: *const c_char) {
+    call(Cmd::Type(unsafe { read_str(text) }));
 }
 
 #[unsafe(no_mangle)]
@@ -147,14 +184,17 @@ fn write_node(out: &mut String, t: &Tree, bounds: &HashMap<u64, [f32; 4]>, id: u
         .get(&id)
         .map(|[x, y, w, h]| format!("{x}\t{y}\t{w}\t{h}"))
         .unwrap_or_else(|| "-\t-\t-\t-".into());
-    let _ = writeln!(out, "{depth}\t{id}\t{}\t{}\t{b}\t{}", n.kind, n.listeners, escape(&n.text));
+    // A widget node's kind reads `2.<widget code>`.
+    let kind = if n.kind == KIND_WIDGET { format!("{}.{}", n.kind, n.widget) } else { n.kind.to_string() };
+    let _ = writeln!(out, "{depth}\t{id}\t{kind}\t{}\t{b}\t{}", n.listeners, escape(&n.text));
     for c in &n.children {
         write_node(out, t, bounds, *c, depth + 1);
     }
 }
 
 /// Draws a frame, then returns the tree under the root, one node a line in depth-first order:
-/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text`, with `-` for bounds the
+/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text` (a widget's kind is
+/// `2.<widget>`), with `-` for bounds the
 /// last frame didn't lay out and `\\`, `\t`, `\n` escaped in the text. Free it with
 /// [`kg_string_free`].
 #[unsafe(no_mangle)]

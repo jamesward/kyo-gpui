@@ -1,21 +1,34 @@
 # Developing kyo-gpui
 
-How to build, test and release kyo-gpui itself. For using the library, see the [README](README.md).
+How to build, test and release kyo-gpui and kyo-gpui-kit. For using them, see the [README](README.md).
 
 ## How it works
 
 ```
-kyo-ui UI value ──► GpuiBackend (Scala) ──kg_* C ABI──► Rust shim (native/) ──► GPUI
-                       ▲                                        │
-                       └──────────── event callback ────────────┘
+kyo-ui UI value ──► GpuiBackend (gpui/) ─┐
+                                         ├─ kyo-gpui-runtime ──kg_* C ABI──► Rust shim (native/) ──► GPUI
+kit View value  ──► KitBackend (kit/) ───┘          ▲                               │
+                                                    └──────── event callbacks ──────┘
 ```
 
-- **The Rust shim** ([`native/src/lib.rs`](native/src/lib.rs)) keeps a retained node tree (kind, text, style, children, listeners) behind a small C ABI. GPUI owns the process's main thread; each frame it rebuilds its element tree from the retained tree.
-- **The Scala backend** ([`GpuiBackend`](src/main/scala/kyo/gpui/internal/GpuiBackend.scala)) walks the `UI` value once. Each element becomes a node; each signal becomes a region whose fiber renders the new value into a detached node and swaps it in, then asks GPUI to redraw.
+The build has three published modules, all `com.jamesward:<name>_native0.5_3`:
+
+| Module | Artifact | Depends on | Carries |
+|---|---|---|---|
+| `runtime/` | kyo-gpui-runtime | kyo-core | no native code |
+| `gpui/` | kyo-gpui | runtime, kyo-ui | the shim, built without features |
+| `kit/` | kyo-gpui-kit | runtime | the shim, built with the `kit` feature |
+
+An app uses kyo-gpui or kyo-gpui-kit, never both: each jar carries its own build of the same shim crate, so the two would define the same `kg_*` symbols.
+
+- **The Rust shim** ([`native/src/lib.rs`](native/src/lib.rs)) keeps a retained node tree (kind, text, style, children, listeners) behind a small C ABI. GPUI owns the process's main thread; each frame it rebuilds its element tree from the retained tree. The `kit` feature ([`native/src/kit.rs`](native/src/kit.rs)) adds gpui-component's widgets as widget nodes (`kg_widget_*`) and wraps the window in gpui-component's `Root`.
+- **kyo-gpui-runtime** ([`runtime/`](runtime/src/main/scala/kyo/gpui/runtime)) has what both backends share: the bindings (`Ffi`), the Linux link libraries, event dispatch (`Events`), the reactive regions (`Regions`: each signal becomes a container whose fiber renders the new value into a detached node and swaps it in, then asks GPUI to redraw), and the event loop (`EventLoop`). Its test sources hold the headless harness both libraries' tests use. Its API is `private[gpui]`.
+- **The backends** walk the view once: [`GpuiBackend`](gpui/src/main/scala/kyo/gpui/internal/GpuiBackend.scala) lowers kyo-ui elements and styles onto `div` nodes; [`KitBackend`](kit/src/main/scala/kyo/gpui/kit/internal/KitBackend.scala) lays out stacks and creates widget nodes.
+- **Inputs** ([`Inputs`](kit/src/main/scala/kyo/gpui/kit/internal/Inputs.scala)): an input's GPUI state lives in the shim under a key (`kg_widget_set_key`) that Scala derives from the input's `SignalRef`, so a region that rebuilds the input bound to the same ref keeps its text, caret and focus. Edits come back through a second C callback, which sets the ref on the GPUI thread so they apply in order; the input skips pushing back the text it just reported, so the caret never jumps.
 - **Events** come back through one C callback on the main thread, which only starts a fiber for the handler.
 - **GNOME decorations** come from a patched copy of GPUI's Linux platform crate ([`native/vendor`](native/vendor/README.md)), which draws them with libdecor.
-- **The published jar** carries the shim as source: Scala Native compiles the C and assembly it finds under `scala-native/` in dependency jars but links no prebuilt archives. `nativeAsm` emits the platform's fat-LTO shim as one assembly file, normalized for older assemblers and guarded to its platform (`kyo_gpui_linux_x86_64.S`, `kyo_gpui_macos_arm64.S`), plus wayland-backend's small C log shim on Linux. The jar carries every platform's files. Only the packaged jar includes them; this build links the shim archive.
-- **System libraries reach apps' links** without flags: on Linux as `@link`s on `LinuxLinks`, which only Linux links reach (`LinktimeInfo.isLinux`); on macOS as `.linker_option` directives in the assembly, which ld64 reads like Swift's and Objective-C's autolinking. Both lists come from rustc (`--print native-static-libs`), which the build also uses to link the archive. On macOS, OpenSSL for kyo-http's TLS code is the app's to link, as for any kyo-http app there; release binaries link Homebrew's statically.
+- **The published jars** carry their shim as source: Scala Native compiles the C and assembly it finds under `scala-native/` in dependency jars but links no prebuilt archives. `nativeAsm` emits each library's fat-LTO shim for the platform as one assembly file, normalized for older assemblers and guarded to its platform (`kyo_gpui_linux_x86_64.S`, `kyo_gpui_kit_macos_arm64.S`, ...), into `target/native-asm/<shim>/`, plus wayland-backend's small C log shim on Linux. Each jar carries every platform's files. Only the packaged jars include them; this build links the shim archives.
+- **System libraries reach apps' links** without flags: on Linux as `@link`s on kyo-gpui-runtime's `LinuxLinks` (and OpenSSL's on kyo-gpui's `LinuxOpensslLinks`), which only Linux links reach (`LinktimeInfo.isLinux`); on macOS as `.linker_option` directives in the assembly, which ld64 reads like Swift's and Objective-C's autolinking. Both lists come from rustc (`--print native-static-libs`), which the build also uses to link the archive. On macOS, OpenSSL for kyo-http's TLS code is the app's to link, as for any kyo-http app there; release binaries link Homebrew's statically.
 
 ## Building
 
@@ -23,12 +36,12 @@ On Linux, the [Nix](https://nixos.org/) flake's dev shell has everything: JDK 25
 
 ```bash
 nix develop
-./sbta counter/run          # or workers/run
+./sbta counter/run          # or workers/run, greeter/run
 ```
 
 On macOS you need Xcode (GPUI compiles Metal shaders), a JDK 25, the latest stable Rust, and Homebrew's OpenSSL (`brew install openssl@3`). The GNOME e2e tests cancel there; a smoke test starts each example instead.
 
-`nativeLink`, `run` and `test` run `cargo rustc` on the shim first, so Rust changes are picked up automatically. Binaries linked in the dev shell record its library paths as their RUNPATH, so on NixOS they also run outside it. The sbt server keeps the environment it started with, so run `./sbta shutdown` after changing `flake.nix`.
+`nativeLink`, `run` and `test` run `cargo rustc` on the shim first, so Rust changes are picked up automatically. Each library builds it into its own target directories (`native/target/kyo_gpui*`, `native/target/kyo_gpui_kit*`). Binaries linked in the dev shell record its library paths as their RUNPATH, so on NixOS they also run outside it. The sbt server keeps the environment it started with, so run `./sbta shutdown` after changing `flake.nix`.
 
 | Build | Command | `examples.Workers` |
 |---|---|---|
@@ -37,7 +50,7 @@ On macOS you need Xcode (GPUI compiles Metal shaders), a JDK 25, the latest stab
 
 ### Example binaries for typical Linux systems
 
-`./sbta examplesDist` links size-optimized `kyo-gpui-example-<name>-<platform>` binaries into `target/dist`, the binaries each release attaches. They must use only the system's libraries, and the task checks: on Linux the standard dynamic loader and no `/nix/store` paths, so build them on a regular distribution; on macOS only `/usr/lib` and `/System` libraries (`otool -L`). CI runs on a stock Ubuntu 24.04, installing [`ubuntu/packages.txt`](ubuntu/packages.txt). On NixOS, `./sbta examplesDistDocker` runs `examplesDist` in [`ubuntu/Dockerfile`](ubuntu/Dockerfile), an Ubuntu 24.04 image with the same packages, JDK and Rust, and copies the binaries into `target/dist`. Docker volumes keep its caches between runs.
+`./sbta examplesDist` links size-optimized `kyo-gpui-example-<name>-<platform>` and `kyo-gpui-kit-example-<name>-<platform>` binaries into `target/dist`, the binaries each release attaches. They must use only the system's libraries, and the task checks: on Linux the standard dynamic loader and no `/nix/store` paths, so build them on a regular distribution; on macOS only `/usr/lib` and `/System` libraries (`otool -L`). CI runs on a stock Ubuntu 24.04, installing [`ubuntu/packages.txt`](ubuntu/packages.txt). On NixOS, `./sbta examplesDistDocker` runs `examplesDist` in [`ubuntu/Dockerfile`](ubuntu/Dockerfile), an Ubuntu 24.04 image with the same packages, JDK and Rust, and copies the binaries into `target/dist`. Docker volumes keep its caches between runs.
 
 To run those Ubuntu binaries on NixOS itself, [nix-ld](https://github.com/nix-community/nix-ld) has to provide the libraries they link and load, for example:
 
@@ -50,7 +63,7 @@ programs.nix-ld.libraries = with pkgs; [
 
 ## Testing
 
-- **Headless** (`./sbta test`): GPUI's `TestApp` runs on a fake platform with no display or GPU. [`Headless`](src/test/scala/kyo/gpui/Headless.scala) mounts a `UI`, clicks or hovers nodes by their laid-out bounds, and returns a `Snapshot` of the node tree with each node's bounds:
+- **Headless** (`./sbta test`, every library's tests): GPUI's `TestApp` runs on a fake platform with no display or GPU. kyo-gpui-runtime's [`Headless`](runtime/src/test/scala/kyo/gpui/runtime/Headless.scala) mounts a tree, clicks, hovers or types into nodes by their laid-out bounds, and returns a `Snapshot` of the node tree with each node's bounds. kyo-gpui's [`Headless.withUI`](gpui/src/test/scala/kyo/gpui/Headless.scala) and kyo-gpui-kit's [`KitHeadless.withView`](kit/src/test/scala/kyo/gpui/kit/KitHeadless.scala) mount their views with it:
 
   ```scala
   Headless.withUI(400, 300)(div(button("+").onClick(n.incrementAndGet))) { w =>
@@ -61,15 +74,23 @@ programs.nix-ld.libraries = with pkgs; [
   }
   ```
 
-- **End to end** (`./sbta e2e/test`): the examples run as native Wayland clients of a private, headless GNOME Shell with its own D-Bus session and Wayland socket, so it neither needs nor touches your desktop ([`GnomeSession`](e2e/src/main/scala/kyo/gpui/e2e/GnomeSession.scala), with kyo-system's `Command` for processes). The tests check GNOME's header bar and its close button on the counter, and that Start fills the Workers progress bars. They use this build's development links, or with `KYO_GPUI_EXAMPLES=target/dist` the `examplesDist` binaries, as CI does. Each failure names the session directory with its screenshots and logs. [`WorkersLayout`](e2e/src/main/scala/kyo/gpui/e2e/WorkersLayout.scala) holds the positions they click and sample; update it when the Workers layout changes.
+- **End to end** (`./sbta e2e/test`): the examples run as native Wayland clients of a private, headless GNOME Shell with its own D-Bus session and Wayland socket, so it neither needs nor touches your desktop ([`GnomeSession`](e2e/src/main/scala/kyo/gpui/e2e/GnomeSession.scala), with kyo-system's `Command` for processes). The tests check GNOME's header bar and its close button on the counter, that Start fills the Workers progress bars, and that typing into the Greeter's input (on a virtual keyboard) shows its greeting. They use this build's development links, or with `KYO_GPUI_EXAMPLES=target/dist` the `examplesDist` binaries, as CI does. Each failure names the session directory with its screenshots and logs. [`WorkersLayout`](e2e/src/main/scala/kyo/gpui/e2e/WorkersLayout.scala) and [`GreeterLayout`](e2e/src/main/scala/kyo/gpui/e2e/GreeterLayout.scala) hold the positions they click and sample; update them when those examples' layouts change.
 - **The README's GIF** (`./sbta workersGif`): records the Workers example in the same private GNOME Shell and writes `assets/workers.gif`. Re-record it when the example or the window chrome changes.
-- **Using the published jar** (CI does this): `./sbta package`, copy the jar into `it/consumer/lib/`, then `../../sbta nativeLink` in `it/consumer`, a separate build with no Rust step.
+- **Using the published jars** (CI does this): `./sbta package`, copy the jars (`target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar`) into `it/consumer/lib/`, then `../../sbta nativeLink` in `it/consumer`, a separate build with no Rust step that links a kyo-gpui app and a kyo-gpui-kit app.
+
+## Third-party licenses
+
+[`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) lists the licenses of the Rust crates in the shims and of the Lucide icons gpui-kit-assets bundles. Each jar carries it as `META-INF/THIRD_PARTY_LICENSES.md`, and releases attach it. It is committed: after changing `native/Cargo.lock`, run `./sbta thirdPartyLicenses` in the dev shell, which runs [cargo-about](https://github.com/EmbarkStudios/cargo-about) over kyo-gpui-kit's crates (a superset of kyo-gpui's) for Linux and macOS. `native/about.toml` lists the accepted licenses, so a crate under any other license fails the task, and `native/about.hbs` is the template.
+
+## sbt 2 caching in this build
+
+sbt 2 caches tasks by their inputs, and a value a task captures from a method's parameter isn't one. A task set in a helper that several projects call (`example`, `shimSettings`, it/consumer's `app`) therefore needs `Def.uncached`, or every project gets the first value computed. `Compile / mainClass` and `unmanagedJars` are such tasks. Bare settings in `build.sbt` apply to every project, so the build has none besides `ThisBuild`'s.
 
 ## CI and releasing
 
-[`ci.pkl`](.github/workflows/ci.pkl) runs on pushes, pull requests, and as part of a release. Its matrix has one job per platform (Linux x86_64 on `ubuntu-24.04`, macOS arm64 on `macos-15`), on stock runners without Nix, and fails fast, so a failure on one cancels the other. Each job runs the headless tests, `examplesDist`, the e2e tests against those binaries, `nativeAsm`, `package`, and links `it/consumer` against the jar, then uploads its shim sources (`native-<platform>`) and example binaries (`examples-<platform>`) as artifacts.
+[`ci.pkl`](.github/workflows/ci.pkl) runs on pushes, pull requests, and as part of a release. Its matrix has one job per platform (Linux x86_64 on `ubuntu-24.04`, macOS arm64 on `macos-15`), on stock runners without Nix, and fails fast, so a failure on one cancels the other. Each job runs the headless tests, `examplesDist`, the e2e tests against those binaries, `nativeAsm`, `package`, and links `it/consumer` against the jars, then uploads its shim sources (`native-<platform>`) and example binaries (`examples-<platform>`) as artifacts.
 
-[`release.pkl`](.github/workflows/release.pkl) runs on a `v<major>.<minor>.<patch>` tag. It calls `ci.yaml`, so the release builds and tests exactly what CI does, and only when every platform passes does its publish job run: it downloads the artifacts, points `KYO_GPUI_NATIVE_DIR` at the shim sources so `packageBin` puts every platform's into the jar without building, publishes `com.jamesward:kyo-gpui_native0.5_3` to Maven Central with sbt-ci-release (versioned from the tag), and attaches every platform's example binaries to a GitHub release.
+[`release.pkl`](.github/workflows/release.pkl) runs on a `v<major>.<minor>.<patch>` tag. It calls `ci.yaml`, so the release builds and tests exactly what CI does, and only when every platform passes does its publish job run: it downloads the artifacts, points `KYO_GPUI_NATIVE_DIR` at the shim sources so `packageBin` puts every platform's into each jar without building (the publish job has no Rust toolchain or system libraries), publishes kyo-gpui-runtime, kyo-gpui and kyo-gpui-kit to Maven Central with sbt-ci-release (versioned from the tag), and attaches every platform's example binaries to a GitHub release.
 
 The workflows are plain Pkl modules rendered to YAML (pklgha's `Job` has no `strategy` for a matrix, and no `uses` to call a workflow). Regenerate the YAML after changing them:
 

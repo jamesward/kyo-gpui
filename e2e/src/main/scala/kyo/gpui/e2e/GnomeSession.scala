@@ -87,6 +87,31 @@ final class GnomeSession private (val env: Map[String, String], val dir: Path):
         end for
     end click
 
+    /** Types `text` (ASCII) on a virtual keyboard, into the focused window. */
+    def typeText(text: String)(using Frame): Unit < (Async & Abort[CommandException]) =
+        val keyboard = """
+            const Clutter = imports.gi.Clutter;
+            const GLib = imports.gi.GLib;
+            const backend = global.stage.context ? global.stage.context.get_backend() : Clutter.get_default_backend();
+            global.__kgKeyboard ??= backend.get_default_seat().create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
+        """
+        // Like the pointer, a keyboard's first keys right after it is created don't reach clients.
+        val created =
+            eval(s"$keyboard return global.__kgKeyboardReady ? 'ready' : (global.__kgKeyboardReady = true, 'new');").map {
+                case "new" => Async.sleep(1.second)
+                case _     => Kyo.unit
+            }
+        created.andThen(Kyo.foreachDiscard(Chunk.from(text.toSeq)) { c =>
+            eval(s"""$keyboard
+                const k = Clutter.unicode_to_keysym(${c.toInt});
+                const t = GLib.get_monotonic_time();
+                global.__kgKeyboard.notify_keyval(t, k, Clutter.KeyState.PRESSED);
+                global.__kgKeyboard.notify_keyval(t + 1000, k, Clutter.KeyState.RELEASED);
+                return 'ok';
+            """).andThen(Async.sleep(50.millis))
+        })
+    end typeText
+
     /** Saves a screenshot of the whole session to `<dir>/<name>.png`, with the pointer when `cursor`, and returns its path. */
     def screenshot(name: String, cursor: Boolean = false)(using Frame): Path < (Async & Abort[CommandException]) =
         screenshotTo(dir / s"$name.png", cursor)
@@ -106,6 +131,15 @@ final class GnomeSession private (val env: Map[String, String], val dir: Path):
             case Chunk(r, g, b) => (r & 0xff, g & 0xff, b & 0xff)
             case other          => throw new IllegalStateException(s"ffmpeg read ${other.size} bytes for ($x, $y) of $path")
         }
+
+    /** The (red, green, blue) of every pixel in the `width` x `height` rectangle at (`x`, `y`) of the PNG at `path`. */
+    def pixels(path: Path, x: Int, y: Int, width: Int, height: Int)(using
+        Frame
+    ): Chunk[(Int, Int, Int)] < (Async & Abort[CommandException]) =
+        Scope.run(
+            command("ffmpeg", "-v", "error", "-i", path.toString, "-vf", s"crop=$width:$height:$x:$y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-")
+                .stream.run
+        ).map(bytes => Chunk.from(bytes.toSeq.grouped(3).collect { case Seq(r, g, b) => (r & 0xff, g & 0xff, b & 0xff) }.toSeq))
 
     /** Polls `f` every 100 ms until it is Present or `timeout` passes. */
     def await[A, S](timeout: Duration)(f: => Maybe[A] < (Async & S))(using Frame): Maybe[A] < (Async & S) =

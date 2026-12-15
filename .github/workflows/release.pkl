@@ -1,8 +1,9 @@
 // pkl eval -f yaml -o release.yaml release.pkl
 //
 // On a v* tag: runs the CI workflow (every platform's tests, example binaries and shim assembly,
-// uploaded as artifacts), then, once all platforms pass, publishes the jar with every platform's
-// assembly to Maven Central and attaches every platform's example binaries to a GitHub release.
+// uploaded as artifacts), then, once all platforms pass, publishes kyo-gpui-runtime, and kyo-gpui and
+// kyo-gpui-kit with every platform's assembly, to Maven Central and attaches every platform's example
+// binaries to a GitHub release.
 
 name = "Release"
 
@@ -59,7 +60,7 @@ jobs {
         name = "Publish to Maven Central"
         run = "./sbta --batch ci-release"
         env {
-          // packageBin takes every platform's shim sources from here instead of building them.
+          // packageBin takes every platform's shim sources from here (<dir>/<shim>/) instead of building them.
           ["KYO_GPUI_NATIVE_DIR"] = "target/native-all"
           ["PGP_PASSPHRASE"] = "${{ secrets.PGP_PASSPHRASE }}"
           ["PGP_SECRET"] = "${{ secrets.PGP_SECRET }}"
@@ -68,10 +69,10 @@ jobs {
         }
       }
       new {
-        name = "Attach the example binaries to a GitHub release"
+        name = "Attach the example binaries and their third-party licenses to a GitHub release"
         run = """
-          chmod +x target/dist/kyo-gpui-example-*
-          gh release create "$GITHUB_REF_NAME" target/dist/kyo-gpui-example-* --title "$GITHUB_REF_NAME" --generate-notes
+          chmod +x target/dist/kyo-gpui-*
+          gh release create "$GITHUB_REF_NAME" target/dist/kyo-gpui-* THIRD_PARTY_LICENSES.md --title "$GITHUB_REF_NAME" --generate-notes
           """
         env {
           ["GH_TOKEN"] = "${{ secrets.GITHUB_TOKEN }}"

@@ -1,7 +1,7 @@
 // pkl eval -f yaml -o ci.yaml ci.pkl
 //
-// Tests on every platform, builds the example binaries and the shim's assembly there, and uploads
-// them as artifacts. Pushes and pull requests run it; release.pkl calls it (workflow_call) and
+// Tests on every platform, builds the example binaries and each library's shim assembly there, and
+// uploads them as artifacts. Pushes and pull requests run it; release.pkl calls it (workflow_call) and
 // publishes from its artifacts. The matrix fails fast, so a failure on one platform cancels the
 // others. A plain Pkl module rather than an amend of pklgha's GitHubAction.pkl, whose Job has no
 // strategy for a matrix.
@@ -115,19 +115,20 @@ jobs {
         }
       }
       new {
-        name = "Build the shim as assembly"
+        name = "Build the shims as assembly"
         run = "./sbta --batch nativeAsm"
       }
       new {
-        name = "Package the jar"
+        name = "Package the jars"
         run = "./sbta --batch package"
       }
       new {
-        // it/consumer is its own sbt build with no cargo step: it links the shim from the jar.
-        name = "Link an app against the jar"
+        // it/consumer is its own sbt build with no cargo step: a kyo-gpui app and a kyo-gpui-kit app
+        // that link the shims from the jars.
+        name = "Link apps against the jars"
         run = """
           mkdir -p it/consumer/lib
-          cp target/out/native0.5/scala-3.9.0/kyo-gpui/kyo-gpui_native0.5_3-*.jar it/consumer/lib/
+          cp target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar it/consumer/lib/
           cd it/consumer
           ../../sbta --batch nativeLink
           """
@@ -144,7 +145,7 @@ jobs {
         uses = "actions/upload-artifact@v4"
         with {
           ["name"] = "examples-${{ matrix.platform }}"
-          ["path"] = "target/dist/kyo-gpui-example-*"
+          ["path"] = "target/dist/kyo-gpui-*"
           ["if-no-files-found"] = "error"
         }
       }

@@ -39,9 +39,9 @@ jobs:
         PGP_SECRET: ${{ secrets.PGP_SECRET }}
         SONATYPE_USERNAME: ${{ secrets.SONATYPE_USERNAME }}
         SONATYPE_PASSWORD: ${{ secrets.SONATYPE_PASSWORD }}
-    - name: Attach the example binaries to a GitHub release
+    - name: Attach the example binaries and their third-party licenses to a GitHub release
       run: |-
-        chmod +x target/dist/kyo-gpui-example-*
-        gh release create "$GITHUB_REF_NAME" target/dist/kyo-gpui-example-* --title "$GITHUB_REF_NAME" --generate-notes
+        chmod +x target/dist/kyo-gpui-*
+        gh release create "$GITHUB_REF_NAME" target/dist/kyo-gpui-* THIRD_PARTY_LICENSES.md --title "$GITHUB_REF_NAME" --generate-notes
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

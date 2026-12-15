@@ -63,6 +63,8 @@
             # Releases: sbt-ci-release signs with gpg; workflows are written in Pkl.
             gnupg
             pkl
+            # thirdPartyLicenses: the Rust crates' licenses.
+            cargo-about
           ];
 
           buildInputs = runtimeLibs;

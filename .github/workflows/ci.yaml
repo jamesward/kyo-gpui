@@ -63,14 +63,14 @@ jobs:
         name: e2e-${{ matrix.platform }}
         path: ${{ runner.temp }}/kyo-gpui-e2e*
         if-no-files-found: ignore
-    - name: Build the shim as assembly
+    - name: Build the shims as assembly
       run: ./sbta --batch nativeAsm
-    - name: Package the jar
+    - name: Package the jars
       run: ./sbta --batch package
-    - name: Link an app against the jar
+    - name: Link apps against the jars
       run: |-
         mkdir -p it/consumer/lib
-        cp target/out/native0.5/scala-3.9.0/kyo-gpui/kyo-gpui_native0.5_3-*.jar it/consumer/lib/
+        cp target/out/native0.5/scala-3.9.0/kyo-gpui*/kyo-gpui*_native0.5_3-[0-9]*.jar it/consumer/lib/
         cd it/consumer
         ../../sbta --batch nativeLink
     - uses: actions/upload-artifact@v4
@@ -81,5 +81,5 @@ jobs:
     - uses: actions/upload-artifact@v4
       with:
         name: examples-${{ matrix.platform }}
-        path: target/dist/kyo-gpui-example-*
+        path: target/dist/kyo-gpui-*
         if-no-files-found: error
