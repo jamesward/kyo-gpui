@@ -14,6 +14,7 @@ private[gpui] trait TestFfiApi:
     def kg_test_scroll(x: Float, y: Float, dx: Float, dy: Float): Unit
     def kg_test_drag(x0: Float, y0: Float, x1: Float, y1: Float): Unit
     def kg_test_type(text: String): Unit
+    def kg_test_keys(keys: String): Unit
     def kg_test_stop(): Unit
 
     /** Draws a frame and returns the tree, in the format [[Snapshot.parse]] reads. */

@@ -12,6 +12,7 @@ private[gpui] object TestFfi extends TestFfiApi:
     private lazy val scroll   = Ffi.handle("kg_test_scroll", None, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT)
     private lazy val drag     = Ffi.handle("kg_test_drag", None, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT, JAVA_FLOAT)
     private lazy val typeText = Ffi.handle("kg_test_type", None, ADDRESS)
+    private lazy val keys     = Ffi.handle("kg_test_keys", None, ADDRESS)
     private lazy val stop     = Ffi.handle("kg_test_stop", None)
     private lazy val snapshot = Ffi.handle("kg_test_snapshot", Some(ADDRESS))
     private lazy val reset    = Ffi.handle("kg_test_reset", None)
@@ -24,6 +25,7 @@ private[gpui] object TestFfi extends TestFfiApi:
     def kg_test_scroll(x: Float, y: Float, dx: Float, dy: Float): Unit = (scroll.invokeExact(x, y, dx, dy): Unit)
     def kg_test_drag(x0: Float, y0: Float, x1: Float, y1: Float): Unit = (drag.invokeExact(x0, y0, x1, y1): Unit)
     def kg_test_type(text: String): Unit                = Ffi.withCString(text)(t => (typeText.invokeExact(t): Unit))
+    def kg_test_keys(text: String): Unit                = Ffi.withCString(text)(t => (keys.invokeExact(t): Unit))
     def kg_test_stop(): Unit                            = (stop.invokeExact(): Unit)
     def kg_test_reset(): Unit                           = (reset.invokeExact(): Unit)
 

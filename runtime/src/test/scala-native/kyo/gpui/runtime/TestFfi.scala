@@ -11,6 +11,7 @@ private[gpui] object TestFfi extends TestFfiApi:
     def kg_test_scroll(x: Float, y: Float, dx: Float, dy: Float): Unit = RawTest.kg_test_scroll(x, y, dx, dy)
     def kg_test_drag(x0: Float, y0: Float, x1: Float, y1: Float): Unit = RawTest.kg_test_drag(x0, y0, x1, y1)
     def kg_test_type(text: String): Unit                = Zone(RawTest.kg_test_type(toCString(text)))
+    def kg_test_keys(text: String): Unit                = Zone(RawTest.kg_test_keys(toCString(text)))
     def kg_test_stop(): Unit                            = RawTest.kg_test_stop()
     def kg_test_reset(): Unit                           = RawTest.kg_test_reset()
 
@@ -29,6 +30,7 @@ private object RawTest:
     @blocking def kg_test_scroll(x: Float, y: Float, dx: Float, dy: Float): Unit = extern
     @blocking def kg_test_drag(x0: Float, y0: Float, x1: Float, y1: Float): Unit = extern
     @blocking def kg_test_type(text: CString): Unit               = extern
+    @blocking def kg_test_keys(keys: CString): Unit               = extern
     @blocking def kg_test_stop(): Unit                            = extern
     @blocking def kg_test_snapshot(): CString                     = extern
     def kg_test_reset(): Unit                                     = extern

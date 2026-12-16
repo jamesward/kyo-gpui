@@ -24,6 +24,7 @@ enum Cmd {
     Scroll(f32, f32, f32, f32),
     Drag(f32, f32, f32, f32),
     Type(String),
+    Keys(String),
     Stop,
 }
 
@@ -131,6 +132,15 @@ impl Harness {
         self.draw();
     }
 
+    /// Presses `keystrokes` (space-separated, such as `down enter`) on the focused element.
+    fn keys(&mut self, keystrokes: &str) {
+        self.draw();
+        if let Some(w) = self.window.as_mut() {
+            w.simulate_keystrokes(keystrokes);
+        }
+        self.draw();
+    }
+
     /// Types `text` into the focused element, one keystroke a character.
     fn type_text(&mut self, text: &str) {
         self.draw();
@@ -163,6 +173,7 @@ pub extern "C" fn kg_test_loop() {
             Cmd::Scroll(x, y, dx, dy) => h.scroll(x, y, dx, dy),
             Cmd::Drag(x0, y0, x1, y1) => h.drag(x0, y0, x1, y1),
             Cmd::Type(text) => h.type_text(&text),
+            Cmd::Keys(keys) => h.keys(&keys),
             Cmd::Stop => {}
         }
         let _ = done.send(());
@@ -209,6 +220,15 @@ pub extern "C" fn kg_test_drag(x0: f32, y0: f32, x1: f32, y1: f32) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn kg_test_type(text: *const c_char) {
     call(Cmd::Type(unsafe { read_str(text) }));
+}
+
+/// Presses `keys`, space-separated keystrokes such as `down enter`, on the focused element.
+///
+/// # Safety
+/// `keys` must be null or a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_test_keys(keys: *const c_char) {
+    call(Cmd::Keys(unsafe { read_str(keys) }));
 }
 
 #[unsafe(no_mangle)]

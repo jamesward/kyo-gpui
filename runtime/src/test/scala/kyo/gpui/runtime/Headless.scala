@@ -78,6 +78,10 @@ private[gpui] object Headless:
         def dragAt(x0: Double, y0: Double, x1: Double, y1: Double)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_drag(x0.toFloat, y0.toFloat, x1.toFloat, y1.toFloat))
 
+        /** Presses `keys`, space-separated keystrokes such as `down enter`, on the focused widget. */
+        def press(keys: String)(using Frame): Unit < Sync =
+            Sync.defer(TestFfi.kg_test_keys(keys))
+
         /** Types `text` into the focused widget, one keystroke a character. */
         def typeText(text: String)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_type(text))
