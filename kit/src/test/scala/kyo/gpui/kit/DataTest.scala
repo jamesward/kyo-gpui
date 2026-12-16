@@ -107,14 +107,19 @@ class DataTest extends KitTest:
                 for
                     s0 <- w.await(s => laidOut(Code.TableView)(s) && s.widgets(Code.TableView).exists(_.props.contains("cells")))
                     _  <- order.set(Present(TableSort(1, SortOrder.Descending)))
-                    s1 <- w.await(_.widgets(Code.TableView).exists(_.props.get("sort").contains("1 descending")))
+                    // Each prop follows its own signal, so wait for the sorted cells too, not just the sort.
+                    s1 <- w.await(_.widgets(Code.TableView).exists(t =>
+                        t.props.get("sort").contains("1 descending") && t.props.get("cells").exists(_.startsWith("Cy\u001f50"))
+                    ))
                     _  <- w.await(_.widgets(Code.TableView).exists(_.value == "1"))
                     b = widget(s0, Code.TableView).bounds.get
                     // Under the header row, one 32 pixel row a person: the third is Bob's.
                     _ <- w.clickAt(b.x + 40, b.y + 32 + 2 * 32 + 16)
                     v <- until(pick)(_.exists(_.name == "Bob"))
                     _ <- people.updateAndGet(_ :+ Person("Dee", 90))
-                    s2 <- w.await(_.widgets(Code.TableView).exists(_.props.get("rows").contains("4")))
+                    s2 <- w.await(_.widgets(Code.TableView).exists(t =>
+                        t.props.get("rows").contains("4") && t.props.get("cells").exists(_.startsWith("Dee\u001f90")) && t.value == "3"
+                    ))
                     // The sort button sits at the right end of the Name column's 120 pixel header cell.
                     _ <- w.clickAt(b.x + 120 - 14, b.y + 16)
                     o <- until(order)(_.exists(_.column == 0))

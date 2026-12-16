@@ -42,7 +42,10 @@ class ChatTest extends KitTest:
                     s0 <- w.await(laidOut(Code.Attachment))
                     _  <- progress.set(1)
                     _  <- status.set(AttachmentStatus.Complete)
-                    s1 <- w.await(_.widgets(Code.Attachment).exists(_.props.get("status").contains("complete")))
+                    // Status and progress follow separate signals, so wait for both.
+                    s1 <- w.await(_.widgets(Code.Attachment).exists(a =>
+                        a.props.get("status").contains("complete") && a.props.get("progress").contains("100.0")
+                    ))
                     b = s1.widgets(Code.Attachment).head.bounds.get
                     // The card is a fixed-width chip at the start of the row.
                     _ <- w.clickAt(b.x + 40, b.centerY)
