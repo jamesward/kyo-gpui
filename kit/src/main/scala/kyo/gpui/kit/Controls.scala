@@ -7,7 +7,7 @@ import kyo.gpui.kit.internal.Widgets.Prop
 import kyo.gpui.runtime.FfiCodes.Widget as Code
 
 /** Props `count` and `item.<i>` for a list of labels, as the shim's controls read them. */
-private def labelProps(labels: Chunk[String]): Seq[(String, Prop)] =
+private[kit] def labelProps(labels: Chunk[String]): Seq[(String, Prop)] =
     ("count" -> (labels.size.toString: Prop)) +: labels.zipWithIndex.map((l, i) => s"item.$i" -> (l: Prop))
 
 /** One choice of several, bound both ways to `selected`: clicking an option sets it, and setting it selects that option. A value

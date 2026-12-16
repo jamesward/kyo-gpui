@@ -133,6 +133,7 @@ A `View` is an immutable tree, like a kyo-ui `UI`:
 
 - **Layout:** `Column(...)` and `Row(...)`, with `.gap(px)` and `.padding(px)`; rows center their children vertically.
 - **Widgets:** `Label(text)`; `Button(text)` with `.primary`, `.secondary`, `.danger`, `.ghost` or `.outline`, and `.onClick(effect)`; `Input(ref)` with `.placeholder(text)`; `Checkbox(ref)` with `.label(text)`, bound both ways to a `SignalRef[Boolean]`; `Switch(ref)` with `.label(text)`, the same as a toggle switch; `Chip(text)` with `.primary`, `.success`, `.warning`, `.danger` or `.info`, a small colored label (gpui-component's `Tag`, renamed to stay clear of `kyo.Tag`); `Progress(value)`, a bar for a `Double` from 0 to 1 or a `Signal[Double]`. Label, button, checkbox, switch and chip text is a `String` or a `Signal[String]`, which updates that widget alone.
+- **Form inputs**, each bound both ways to a `SignalRef`: `Textarea(ref)`, multi-line text, with `.placeholder(text)` and `.rows(n)`; `NumberInput(ref)`, a `Double` with step buttons, with `.step(by)`, `.range(min, max)` and `.placeholder(text)`; `OtpInput(ref)`, a one-time code, with `.length(n)`, `.groups(n)` and `.asMasked`; `Select(ref)(label -> value, ...)`, a dropdown, with `.placeholder(text)` and `.asSearchable`; `Combobox(ref)(label -> value, ...)`, a searchable dropdown bound to a `SignalRef[Set[A]]`, with `.asMultiple`; `ColorPicker(ref)`, an `Rgba`, with `.label(text)`; `Calendar(ref)` and `DatePicker(ref)` (with `.placeholder(text)` and `.asCleanable`), a `Maybe[Date]`; `TimeField(ref)`, a `Time`, with `.withSeconds` and `.asTwelveHour`. `Date.of`, `Time.of` and `Rgba.of` (and their `parse`) return `Absent` for values that don't exist, such as February 30.
 - **Regions:** `View.reactive(signal)(value => view)`, `View.when(signal)(view)` and `View.foreach(signal)(item => view)` rebuild their part of the tree when the signal changes.
 - **Inputs** are bound both ways to a `SignalRef[String]`: typing sets it, and setting it replaces the text. An input keeps its text, caret and focus when the tree around it updates, and when a region rebuilds it bound to the same `SignalRef`.
 
@@ -198,7 +199,7 @@ sbt native/nativeLink   # the binary you ship
 
 - Linux x86_64 and macOS on Apple silicon only for now; other platforms need their own build of the shim in the jar.
 - kyo-gpui has no text inputs, selects or checkboxes (GPUI has no built-in text input), and neither library has SVG, charts or drag and drop.
-- kyo-gpui-kit covers a small part of gpui-component so far: labels, buttons, single-line inputs, checkboxes, switches, chips and progress bars.
+- kyo-gpui-kit covers a small part of gpui-component so far: labels, buttons, text inputs, checkboxes, switches, chips, progress bars and the form inputs above.
 - GPUI has no CSS engine, so selectors, stylesheets, transitions, filters and gradients are ignored.
 - Text inside a paragraph lays out as a wrapping row of text runs, not as true inline text flow.
 

@@ -87,6 +87,16 @@ private[gpui] object FfiCodes:
         val Dialog        = 32
         val Sheet         = 33
         val Notifications = 34
+        // native/src/kit/forms.rs
+        val Textarea    = 35
+        val NumberInput = 36
+        val OtpInput    = 37
+        val Select      = 38
+        val Combobox    = 39
+        val ColorPicker = 40
+        val Calendar    = 41
+        val DatePicker  = 42
+        val TimeField   = 43
 
     object Listen:
         val Click = 1

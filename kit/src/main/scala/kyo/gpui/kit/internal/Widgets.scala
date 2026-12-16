@@ -66,6 +66,27 @@ private[kit] object Widgets:
     def bind[A](id: Long, ref: SignalRef[A])(parse: String => Maybe[A])(using Frame): Unit < (Sync & Scope) =
         onChange(id)(s => parse(s).fold(Kyo.unit)(ref.set))
 
+    /** Binds an editable widget both ways to `ref`: [[value]] and [[bind]], except that the widget is only sent values it doesn't
+      * already show. A value it reported isn't sent back, and later values are read from the ref when they're sent, so a burst of
+      * edits never replays a stale one into the widget.
+      */
+    def edit[A](id: Long, ref: SignalRef[A])(show: A => String)(parse: String => Maybe[A])(using Frame, CanEqual[A, A])
+        : Unit < (Async & Scope) =
+        for
+            initial <- ref.get
+            shown   <- AtomicRef.init(initial)
+            _       <- Sync.defer(Ffi.kg_widget_set_value(id, show(initial)))
+            _       <- onChange(id)(s => parse(s).fold(Kyo.unit)(a => shown.set(a).andThen(ref.set(a))))
+            _ <- Fiber.init(ref.observe { _ =>
+                ref.get.map { latest =>
+                    shown.getAndSet(latest).map(previous =>
+                        if previous == latest then Kyo.unit
+                        else Sync.defer { Ffi.kg_widget_set_value(id, show(latest)); Ffi.kg_commit() }
+                    )
+                }
+            })
+        yield ()
+
     /** Runs `action` when the widget reports a click. */
     def onClick(id: Long, action: Maybe[Any < Async])(using Frame): Unit < (Sync & Scope) =
         Events.register(id, Events.Handlers(click = action))
