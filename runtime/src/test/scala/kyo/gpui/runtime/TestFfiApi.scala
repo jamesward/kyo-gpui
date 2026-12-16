@@ -11,6 +11,7 @@ private[gpui] trait TestFfiApi:
     def kg_test_open(width: Float, height: Float): Unit
     def kg_test_click(x: Float, y: Float): Unit
     def kg_test_hover(x: Float, y: Float): Unit
+    def kg_test_scroll(x: Float, y: Float, dx: Float, dy: Float): Unit
     def kg_test_type(text: String): Unit
     def kg_test_stop(): Unit
 

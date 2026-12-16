@@ -24,6 +24,7 @@ use gpui_component::label::Label;
 use gpui_component::Root;
 
 mod controls;
+mod data;
 mod display;
 mod forms;
 mod more;
@@ -97,6 +98,7 @@ pub(crate) fn retain(t: &Tree) {
         .map(|(id, n)| state_key(*id, n))
         .collect();
     controls::retain(t);
+    data::retain(t);
     forms::retain(t);
     overlays::retain(|id| t.nodes.contains_key(&id));
     INPUTS.with_borrow_mut(|m| {
@@ -105,6 +107,11 @@ pub(crate) fn retain(t: &Tree) {
             slot.applied.retain(|node, _| t.nodes.contains_key(node));
         }
     });
+}
+
+/// Whether the widget builds its child views itself, on demand (a list's rows), rather than taking them built.
+pub(crate) fn builds_own_children(widget: u32) -> bool {
+    data::builds_own_children(widget)
 }
 
 /// A widget property (`kg_widget_set_prop`), if set.

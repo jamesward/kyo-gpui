@@ -601,15 +601,18 @@ fn build(t: &Tree, id: u64, window: &mut Window, cx: &mut App) -> AnyElement {
         #[cfg(feature = "kit")]
         {
             let record = RECORD_BOUNDS.load(Ordering::Relaxed);
-            let children: Vec<AnyElement> = n
-                .children
-                .iter()
-                .map(|c| {
-                    let el = build(t, *c, window, cx);
-                    // The widget places its children itself, so each records its own bounds through a wrapper.
-                    if record { record_children_bounds(div(), vec![*c]).child(el).into_any_element() } else { el }
-                })
-                .collect();
+            let children: Vec<AnyElement> = if kit::builds_own_children(n.widget) {
+                Vec::new()
+            } else {
+                n.children
+                    .iter()
+                    .map(|c| {
+                        let el = build(t, *c, window, cx);
+                        // The widget places its children itself, so each records its own bounds through a wrapper.
+                        if record { record_children_bounds(div(), vec![*c]).child(el).into_any_element() } else { el }
+                    })
+                    .collect()
+            };
             return kit::build(id, n, children, window, cx);
         }
         #[cfg(not(feature = "kit"))]

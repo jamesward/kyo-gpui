@@ -70,6 +70,10 @@ private[gpui] object Headless:
         def hoverAt(x: Double, y: Double)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_hover(x.toFloat, y.toFloat))
 
+        /** Scrolls the element under (`x`, `y`) by `dy` pixels; a negative `dy` shows what is below. */
+        def scrollAt(x: Double, y: Double, dy: Double)(using Frame): Unit < Sync =
+            Sync.defer(TestFfi.kg_test_scroll(x.toFloat, y.toFloat, 0, dy.toFloat))
+
         /** Types `text` into the focused widget, one keystroke a character. */
         def typeText(text: String)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_type(text))

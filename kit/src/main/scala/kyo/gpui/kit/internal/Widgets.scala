@@ -48,12 +48,13 @@ private[kit] object Widgets:
         Kyo.foreachDiscard(views)(KitBackend.render(_, id))
 
     /** Mounts `view` as one child slot of the widget: an element node whose children are `view`'s nodes, so a widget can place each
-      * slot (a tab's panel, a dialog's footer) on its own. The widget finds its slots in order.
+      * slot (a tab's panel, a dialog's footer) on its own. The widget finds its slots in order, or by the `props` set on them.
       */
-    def slot(id: Long, view: View)(using Frame): Unit < (Async & Scope) =
+    def slot(id: Long, view: View, props: (String, String)*)(using Frame): Unit < (Async & Scope) =
         Regions.append(id, NodeKind.Element) { slot =>
             Ffi.kg_style_set(slot, State.Base, Prop.Display, 0, 0, 0, 0, 0)
             Ffi.kg_style_set(slot, State.Base, Prop.FlexDirection, 1, 0, 0, 0, 0)
+            props.foreach((k, v) => Ffi.kg_widget_set_prop(slot, k, v))
         }.map(KitBackend.render(view, _))
 
     private val changes = new ConcurrentHashMap[java.lang.Long, String => Unit < Sync]()

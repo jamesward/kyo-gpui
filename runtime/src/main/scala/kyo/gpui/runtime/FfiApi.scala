@@ -97,6 +97,11 @@ private[gpui] object FfiCodes:
         val Calendar    = 41
         val DatePicker  = 42
         val TimeField   = 43
+        // native/src/kit/data.rs
+        val ListView    = 50
+        val VirtualList = 51
+        val TableView   = 52
+        val TreeView    = 53
 
     object Listen:
         val Click = 1

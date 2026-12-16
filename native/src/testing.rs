@@ -21,6 +21,7 @@ enum Cmd {
     Draw,
     Click(f32, f32),
     Hover(f32, f32),
+    Scroll(f32, f32, f32, f32),
     Type(String),
     Stop,
 }
@@ -94,6 +95,17 @@ impl Harness {
         self.app.run_until_parked();
     }
 
+    /// Scrolls the element under (`x`, `y`) by (`dx`, `dy`) pixels, like a trackpad.
+    fn scroll(&mut self, x: f32, y: f32, dx: f32, dy: f32) {
+        self.draw();
+        if let Some(w) = self.window.as_mut() {
+            let at = point(px(x), px(y));
+            w.simulate_mouse_move(at);
+            w.simulate_scroll(at, point(px(dx), px(dy)));
+        }
+        self.draw();
+    }
+
     /// Types `text` into the focused element, one keystroke a character.
     fn type_text(&mut self, text: &str) {
         self.draw();
@@ -123,6 +135,7 @@ pub extern "C" fn kg_test_loop() {
             Cmd::Draw => h.draw(),
             Cmd::Click(x, y) => h.pointer(x, y, true),
             Cmd::Hover(x, y) => h.pointer(x, y, false),
+            Cmd::Scroll(x, y, dx, dy) => h.scroll(x, y, dx, dy),
             Cmd::Type(text) => h.type_text(&text),
             Cmd::Stop => {}
         }
@@ -149,6 +162,12 @@ pub extern "C" fn kg_test_click(x: f32, y: f32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn kg_test_hover(x: f32, y: f32) {
     call(Cmd::Hover(x, y));
+}
+
+/// Scrolls the element under (`x`, `y`) by (`dx`, `dy`) pixels; a negative `dy` moves the content up, showing what is below.
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_scroll(x: f32, y: f32, dx: f32, dy: f32) {
+    call(Cmd::Scroll(x, y, dx, dy));
 }
 
 /// Types `text` into the focused element.
