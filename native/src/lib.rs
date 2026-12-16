@@ -130,10 +130,16 @@ impl Tree {
 /// `[x, y, width, height]`. Only the test harness turns it on.
 static RECORD_BOUNDS: AtomicBool = AtomicBool::new(false);
 static BOUNDS: LazyLock<Mutex<HashMap<u64, [f32; 4]>>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+/// Whether a frame has painted since the test harness last reset it: only then do the bounds it recorded replace older ones.
+static PAINTED: AtomicBool = AtomicBool::new(false);
 
 fn record_children_bounds(el: gpui::Div, ids: Vec<u64>) -> gpui::Div {
     el.on_children_prepainted(move |bounds, _, _| {
         let mut b = BOUNDS.lock().unwrap_or_else(|e| e.into_inner());
+        // The first recording of a frame drops the previous frame's bounds, so a node it no longer shows has none.
+        if !PAINTED.swap(true, Ordering::Relaxed) {
+            b.clear();
+        }
         for (id, r) in ids.iter().zip(bounds) {
             b.insert(
                 *id,

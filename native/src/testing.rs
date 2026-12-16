@@ -57,8 +57,9 @@ struct Harness {
 impl Harness {
     fn draw(&mut self) {
         self.app.run_until_parked();
-        // Only what this frame draws has bounds, so a node no longer shown (a hidden tab panel) reads as unlaid-out.
-        BOUNDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        // Only what the next painted frame draws keeps bounds, so a node no longer shown (a hidden tab panel) reads as unlaid-out;
+        // when nothing changed and GPUI skips the frame, the last frame's bounds stay.
+        PAINTED.store(false, Ordering::Relaxed);
         if let Some(w) = self.window.as_mut() {
             w.draw();
         }
