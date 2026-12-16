@@ -15,6 +15,10 @@ use gpui::{
     Subscription, TaskExt, Window, WindowOptions, div,
 };
 use gpui_component::button::{Button, ButtonVariants};
+use gpui_component::checkbox::Checkbox;
+use gpui_component::progress::Progress;
+use gpui_component::switch::Switch;
+use gpui_component::tag::Tag;
 use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::label::Label;
 use gpui_component::Root;
@@ -25,6 +29,22 @@ use super::{EVENT_CHANGE, EVENT_CLICK, KIND_WIDGET, LISTEN_CLICK, Node, RootView
 const WIDGET_LABEL: u32 = 1;
 const WIDGET_BUTTON: u32 = 2;
 const WIDGET_INPUT: u32 = 3;
+/// Checked when the node's value is `true`; clicks report the requested value as text.
+const WIDGET_CHECKBOX: u32 = 4;
+/// The node's value is a percentage, 0 to 100.
+const WIDGET_PROGRESS: u32 = 5;
+/// On when the node's value is `true`; like a checkbox.
+const WIDGET_SWITCH: u32 = 6;
+/// The node's text, colored by its variant (TAG_*).
+const WIDGET_TAG: u32 = 7;
+
+/// Tag variants for `kg_widget_set_variant`, matching the kit's `ChipVariant` order.
+const TAG_SECONDARY: u32 = 0;
+const TAG_PRIMARY: u32 = 1;
+const TAG_SUCCESS: u32 = 2;
+const TAG_WARNING: u32 = 3;
+const TAG_DANGER: u32 = 4;
+const TAG_INFO: u32 = 5;
 
 /// Button variants for `kg_widget_set_variant`.
 const VARIANT_PRIMARY: u32 = 1;
@@ -83,6 +103,12 @@ pub(crate) fn build(id: u64, n: &Node, window: &mut Window, cx: &mut App) -> Any
         WIDGET_LABEL => Label::new(n.text.clone()).into_any_element(),
         WIDGET_BUTTON => button(id, n).into_any_element(),
         WIDGET_INPUT => Input::new(&input_state(id, n, window, cx)).into_any_element(),
+        WIDGET_CHECKBOX => checkbox(id, n).into_any_element(),
+        WIDGET_SWITCH => switch(id, n).into_any_element(),
+        WIDGET_TAG => tag(n).into_any_element(),
+        WIDGET_PROGRESS => Progress::new(ElementId::Integer(id))
+            .value(n.value.parse::<f32>().unwrap_or(0.))
+            .into_any_element(),
         _ => return div().into_any_element(),
     };
     let mut el = div();
@@ -101,6 +127,33 @@ fn button(id: u64, n: &Node) -> Button {
         _ => b,
     };
     if n.listeners & LISTEN_CLICK != 0 { b.on_click(move |_, _, _| fire(id, EVENT_CLICK)) } else { b }
+}
+
+/// A controlled checkbox: Scala owns the state and sets it with `kg_widget_set_value`. A click
+/// reports the value it asks for, under the node id, and the box shows it once Scala sets it.
+fn checkbox(id: u64, n: &Node) -> Checkbox {
+    let c = Checkbox::new(ElementId::Integer(id)).checked(n.value.as_ref() == "true");
+    let c = if n.text.is_empty() { c } else { c.label(n.text.clone()) };
+    c.on_click(move |checked, _, _| fire_text(id, EVENT_CHANGE, if *checked { "true" } else { "false" }))
+}
+
+/// A controlled switch, like [`checkbox`].
+fn switch(id: u64, n: &Node) -> Switch {
+    let s = Switch::new(ElementId::Integer(id)).checked(n.value.as_ref() == "true");
+    let s = if n.text.is_empty() { s } else { s.label(n.text.clone()) };
+    s.on_click(move |checked, _, _| fire_text(id, EVENT_CHANGE, if *checked { "true" } else { "false" }))
+}
+
+fn tag(n: &Node) -> Tag {
+    let t = match n.variant {
+        TAG_PRIMARY => Tag::primary(),
+        TAG_SUCCESS => Tag::success(),
+        TAG_WARNING => Tag::warning(),
+        TAG_DANGER => Tag::danger(),
+        TAG_INFO => Tag::info(),
+        TAG_SECONDARY | _ => Tag::secondary(),
+    };
+    t.child(n.text.clone())
 }
 
 /// The input's state entity, created on first use, with each node's new values and the latest

@@ -13,6 +13,8 @@ final case class Rect(x: Double, y: Double, width: Double, height: Double) deriv
   *
   * @param widget
   *   a widget node's `FfiCodes.Widget` code, else 0
+  * @param value
+  *   the value the shim holds for a widget: an input's last set text, a checkbox's `true` or `false`, a progress bar's percentage
   */
 final case class Snapshot(
     id: Long,
@@ -21,7 +23,8 @@ final case class Snapshot(
     clickable: Boolean,
     bounds: Maybe[Rect],
     text: String,
-    children: Chunk[Snapshot]
+    children: Chunk[Snapshot],
+    value: String = ""
 ):
     def isText: Boolean   = kind == FfiCodes.NodeKind.Text
     def isWidget: Boolean = kind == FfiCodes.NodeKind.Widget
@@ -85,7 +88,8 @@ object Snapshot:
         // A widget's kind reads `2.<widget code>`.
         val kind = f(2).split('.')
         val widget = if kind.length > 1 then kind(1).toInt else 0
-        Row(f(0).toInt, Snapshot(f(1).toLong, kind(0).toInt, widget, (f(3).toInt & 1) != 0, bounds, text, Chunk.empty))
+        val value  = if f.length > 9 then unescape(f(9)) else ""
+        Row(f(0).toInt, Snapshot(f(1).toLong, kind(0).toInt, widget, (f(3).toInt & 1) != 0, bounds, text, Chunk.empty, value))
     end row
 
     private def unescape(s: String): String =

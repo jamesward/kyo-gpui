@@ -30,11 +30,14 @@ val kyoVersion = "1.0.0-RC7"
 // ---- The Rust shim ----
 
 // Three builds of a library's shim (profiles in native/Cargo.toml): dev for `run` and `nativeLink`,
-// dev with GPUI's headless TestApp for tests, and the size-optimized release for `nativeLinkReleaseFull`.
+// dev with GPUI's headless TestApp for tests, and the size-optimized release for `nativeLinkReleaseFull`
+// and the JVM jars. Every build of either library shares one cargo target directory, native/target/shim,
+// so GPUI's dependencies compile once per profile; only the crates whose features differ compile
+// per build. Each build's outputs are copied to native/target/out/<build>/<profile>/, since the next
+// build in the shared directory replaces them.
 lazy val cargoBuild        = taskKey[File]("Builds this library's Rust GPUI shim (native/) for development")
 lazy val cargoBuildTest    = taskKey[File]("Builds this library's Rust GPUI shim with its headless test harness")
 lazy val cargoBuildRelease = taskKey[File]("Builds this library's size-optimized Rust GPUI shim")
-lazy val cargoBuildSharedRelease = taskKey[File]("Builds this library's size-optimized Rust GPUI shim as a shared library, for its JVM jar")
 
 /** The shared library next to a shim archive that `cargo` built with `sharedLib`. */
 def sharedLib(archive: File): File =
@@ -42,20 +45,33 @@ def sharedLib(archive: File): File =
 
 def nativeDir = file(".").getAbsoluteFile / "native"
 
+/** The cargo target directory every build of the shim shares. */
+val cargoTargetDir = "target/shim"
+
 // `cargo rustc` rather than `cargo build`, so rustc writes the system libraries the staticlib needs
-// to native-static-libs.txt next to it; the file stays from the last real build when cargo has
-// nothing to do. On macOS those are frameworks, which the link then needs (shimLibs).
-// With `sharedLib`, the same rustc run also emits the shim as a shared library, which JVM builds load.
-def cargo(log: sbt.Logger, targetDir: String, profile: String, features: Seq[String], sharedLib: Boolean = false): File = {
-  val out    = nativeDir / targetDir / profile
-  val libs   = out / "native-static-libs.txt"
-  val flags  = if (profile == "release") Seq("--release") else Nil
-  val feats  = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
-  val types  = if (sharedLib) Seq("--crate-type", "staticlib,cdylib") else Nil
-  val args   = Seq("cargo", "rustc", "--lib", "--target-dir", targetDir) ++ flags ++ feats ++ types ++
-    Seq("--", s"--print=native-static-libs=${libs.getAbsolutePath}")
+// to native-static-libs.txt; the file stays from the last real build when cargo has nothing to do.
+// On macOS those are frameworks, which the link then needs (shimLibs). The same rustc run emits the
+// shim as a shared library too, which JVM builds load (sharedLib).
+def cargo(log: sbt.Logger, build: String, profile: String, features: Seq[String]): File = CargoLock.synchronized {
+  val out   = nativeDir / "target" / "out" / build / profile
+  IO.createDirectory(out)
+  val libs  = out / "native-static-libs.txt"
+  val flags = if (profile == "release") Seq("--release") else Nil
+  val feats = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
+  val args  = Seq("cargo", "rustc", "--lib", "--target-dir", cargoTargetDir, "--crate-type", "staticlib,cdylib") ++ flags ++
+    feats ++ Seq("--", s"--print=native-static-libs=${libs.getAbsolutePath}")
   val exit = Process(args, nativeDir) ! log
   if (exit != 0) sys.error(s"cargo rustc failed with exit code $exit")
+  val built  = nativeDir / cargoTargetDir / profile
+  val shared = sharedLib(built / "libkyo_gpui.a")
+  // Copies only what changed, so an unchanged build keeps its outputs' modification times (stamped).
+  Seq(built / "libkyo_gpui.a", shared).foreach { f =>
+    val dest = out / f.getName
+    if (!dest.exists || dest.lastModified != f.lastModified || dest.length != f.length) {
+      IO.copyFile(f, dest)
+      dest.setLastModified(f.lastModified)
+    }
+  }
   stamped(out / "libkyo_gpui.a")
 }
 
@@ -160,19 +176,23 @@ def writeAsm(emitted: File, out: File, shim: String, platform: HostPlatform, lin
 
 def buildAsm(log: sbt.Logger, shim: String, features: Seq[String]): Seq[(File, String)] = {
   val platform  = HostPlatform.current
-  // The release build's directory: only the shim crate itself differs (it emits assembly), so its
-  // dependencies build once for both, which saves CI a full build and its disk space.
-  val targetDir = s"target/$shim"
-  val libs      = nativeDir / targetDir / "release" / "native-static-libs-asm.txt"
-  val feats     = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
-  val exit = Process(
-    Seq("cargo", "rustc", "--lib", "--release", "--target-dir", targetDir) ++ feats ++
-      Seq("--", "--emit", "asm", s"--print=native-static-libs=${libs.getAbsolutePath}"),
-    nativeDir
-  ) ! log
-  if (exit != 0) sys.error(s"cargo rustc failed with exit code $exit")
-  val emitted = ((nativeDir / targetDir / "release") ** "kyo_gpui-*.s").get().sortBy(_.lastModified).lastOption
-    .getOrElse(sys.error("cargo rustc emitted no kyo_gpui-*.s"))
+  // In the shared target directory: only the shim crate itself differs from the release build (it
+  // emits assembly), so GPUI's dependencies are the release build's.
+  val libsDir = nativeDir / "target" / "out" / shim / "asm"
+  IO.createDirectory(libsDir)
+  val libs    = libsDir / "native-static-libs.txt"
+  val feats   = if (features.isEmpty) Nil else Seq("--features", features.mkString(","))
+  val emitted = CargoLock.synchronized {
+    val exit = Process(
+      Seq("cargo", "rustc", "--lib", "--release", "--target-dir", cargoTargetDir) ++ feats ++
+        Seq("--", "--emit", "asm", s"--print=native-static-libs=${libs.getAbsolutePath}"),
+      nativeDir
+    ) ! log
+    if (exit != 0) sys.error(s"cargo rustc failed with exit code $exit")
+    // The newest: the other library's assembly may be there too, under another hash.
+    ((nativeDir / cargoTargetDir / "release") ** "kyo_gpui-*.s").get().sortBy(_.lastModified).lastOption
+      .getOrElse(sys.error("cargo rustc emitted no kyo_gpui-*.s"))
+  }
 
   val out = file(".").getAbsoluteFile / "target" / "native-asm" / shim
   IO.createDirectory(out)
@@ -213,15 +233,11 @@ def buildAsm(log: sbt.Logger, shim: String, features: Seq[String]): Seq[(File, S
 val prebuiltNativeDir = sys.env.get("KYO_GPUI_NATIVE_DIR").filter(_.nonEmpty).map(file)
 
 /** The settings of a library that carries a shim: `shim` names its build (kyo_gpui or kyo_gpui_kit), with Cargo `features`. */
-// The dev builds also emit a shared library in the same rustc run, for the JVM builds (jvmSettings).
+// Each build also emits a shared library in the same rustc run, for the JVM builds (jvmSettings).
 def shimSettings(shim: String, features: Seq[String], openssl: Boolean): Seq[Setting[?]] = Seq(
-  cargoBuild        := Def.uncached(cargo(streams.value.log, s"target/$shim", "debug", features, sharedLib = true)),
-  cargoBuildTest    := Def.uncached(cargo(streams.value.log, s"target/$shim-test-support", "debug", features :+ "test-support", sharedLib = true)),
-  // Its own directory: the release staticlib and the assembly already take turns rebuilding the crate in target/<shim>.
-  cargoBuildSharedRelease := Def.uncached(
-    sharedLib(cargo(streams.value.log, s"target/$shim-shared", "release", features, sharedLib = true))
-  ),
-  cargoBuildRelease := Def.uncached(cargo(streams.value.log, s"target/$shim", "release", features)),
+  cargoBuild        := Def.uncached(cargo(streams.value.log, shim, "debug", features)),
+  cargoBuildTest    := Def.uncached(cargo(streams.value.log, s"$shim-test-support", "debug", features :+ "test-support")),
+  cargoBuildRelease := Def.uncached(cargo(streams.value.log, shim, "release", features)),
   nativeAsm         := Def.uncached(buildAsm(streams.value.log, shim, features)),
   nativeSources := Def.uncached(Def.taskIf {
     if (prebuiltNativeDir.isDefined) {
@@ -299,6 +315,9 @@ lazy val runtime = native("runtime", "runtime")
   .settings(
     name := "kyo-gpui-runtime",
     libraryDependencies += "io.getkyo" %% "kyo-core" % kyoVersion,
+    // Its test sources are the harness the libraries' tests use, with no tests of their own. Running
+    // nothing here skips Scala Native's link of an empty test binary.
+    Test / executeTests := Def.uncached(Tests.Output(sbt.protocol.testing.TestResult.Passed, Map.empty, Iterable.empty)),
   )
 
 lazy val gpui = native("gpui", "gpui")
@@ -351,7 +370,7 @@ def jvm(id: String, lib: Project): Project = {
 def jvmShimSettings(lib: Project, shim: String): Seq[Setting[?]] = Seq(
   Test / javaOptions += s"-Dkyo.gpui.library=${sharedLib((lib / cargoBuildTest).value).getAbsolutePath}",
   nativeShared := Def.uncached {
-    val so  = (lib / cargoBuildSharedRelease).value
+    val so  = sharedLib((lib / cargoBuildRelease).value)
     val out = file(".").getAbsoluteFile / "target" / "native-asm" / shim / "shared" / HostPlatform.current.id
     IO.createDirectory(out)
     val copy = out / so.getName
@@ -382,8 +401,8 @@ lazy val runtimeJvm = jvm("runtimeJvm", runtime)
   .settings(
     name := "kyo-gpui-runtime",
     libraryDependencies += "io.getkyo" %% "kyo-core" % kyoVersion,
-    // Its tests need a shim to link; it has none of its own, so it borrows kyo-gpui's.
-    Test / javaOptions += s"-Dkyo.gpui.library=${sharedLib((gpui / cargoBuildTest).value).getAbsolutePath}",
+    // As runtime: no tests of its own.
+    Test / executeTests := Def.uncached(Tests.Output(sbt.protocol.testing.TestResult.Passed, Map.empty, Iterable.empty)),
   )
 
 lazy val gpuiJvm = jvm("gpuiJvm", gpui)

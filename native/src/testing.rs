@@ -186,14 +186,14 @@ fn write_node(out: &mut String, t: &Tree, bounds: &HashMap<u64, [f32; 4]>, id: u
         .unwrap_or_else(|| "-\t-\t-\t-".into());
     // A widget node's kind reads `2.<widget code>`.
     let kind = if n.kind == KIND_WIDGET { format!("{}.{}", n.kind, n.widget) } else { n.kind.to_string() };
-    let _ = writeln!(out, "{depth}\t{id}\t{kind}\t{}\t{b}\t{}", n.listeners, escape(&n.text));
+    let _ = writeln!(out, "{depth}\t{id}\t{kind}\t{}\t{b}\t{}\t{}", n.listeners, escape(&n.text), escape(&n.value));
     for c in &n.children {
         write_node(out, t, bounds, *c, depth + 1);
     }
 }
 
 /// Draws a frame, then returns the tree under the root, one node a line in depth-first order:
-/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text` (a widget's kind is
+/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text \t value` (a widget's kind is
 /// `2.<widget>`), with `-` for bounds the
 /// last frame didn't lay out and `\\`, `\t`, `\n` escaped in the text. Free it with
 /// [`kg_string_free`].

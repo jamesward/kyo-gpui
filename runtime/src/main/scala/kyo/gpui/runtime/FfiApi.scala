@@ -51,7 +51,11 @@ private[gpui] object FfiCodes:
     object Widget:
         val Label  = 1
         val Button = 2
-        val Input  = 3
+        val Input    = 3
+        val Checkbox = 4
+        val Progress = 5
+        val Switch   = 6
+        val Tag      = 7
 
     object Listen:
         val Click = 1

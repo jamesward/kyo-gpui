@@ -45,6 +45,10 @@ private[kit] object KitBackend:
             case l: Label  => widget(parent, Widget.Label)(_ => ()).map(text(_, l.text))
             case b: Button => button(b, parent)
             case i: Input  => Inputs.render(i, parent)
+            case c: Checkbox => toggle(Widget.Checkbox, c.checked, c.label, parent)
+            case s: Switch   => toggle(Widget.Switch, s.on, s.label, parent)
+            case t: Chip     => widget(parent, Widget.Tag)(Ffi.kg_widget_set_variant(_, t.variant.ordinal)).map(text(_, t.text))
+            case p: Progress => progress(p, parent)
 
     private def stack(s: Stack, parent: Long)(using Frame): Unit < (Async & Scope) =
         Regions.append(parent, NodeKind.Element) { id =>
@@ -69,6 +73,38 @@ private[kit] object KitBackend:
         content match
             case s: String                    => Sync.defer(Regions.setText(id, s))
             case s: Signal[String] @unchecked => Regions.bindText(id, s)
+
+    /** Checkboxes' and switches' refs by node id, for [[textCallback]]. */
+    private val checkboxes = new java.util.concurrent.ConcurrentHashMap[java.lang.Long, SignalRef[Boolean]]()
+
+    /** The kit's text callback, on the GPUI main thread: an input's edit (by its key), or a checkbox's requested value (by its node
+      * id; input keys are above every node id).
+      */
+    def textCallback(key: Long, kind: Int, value: String): Unit =
+        Option(checkboxes.get(key)) match
+            case Some(ref) if kind == Event.Change =>
+                import AllowUnsafe.embrace.danger
+                given Frame = Frame.internal
+                discard(Sync.Unsafe.evalOrThrow(ref.set(value == "true")))
+            case _ => Inputs.textCallback(key, kind, value)
+
+    /** A controlled checkbox or switch: the shim shows the ref's value, and a click sets the ref, which the shim then shows. */
+    private def toggle(kind: Int, ref: SignalRef[Boolean], label: View.Content, parent: Long)(using Frame): Unit < (Async & Scope) =
+        // The ref's value from the first frame on; the observer below keeps it current.
+        ref.get.map(initial => widget(parent, kind)(Ffi.kg_widget_set_value(_, initial.toString))).map { id =>
+            Sync.defer(discard(checkboxes.put(id, ref)))
+                .andThen(Scope.ensure(Sync.defer(discard(checkboxes.remove(id)))))
+                .andThen(text(id, label))
+                .andThen(Fiber.init(ref.observe(v => Sync.defer { Ffi.kg_widget_set_value(id, v.toString); Ffi.kg_commit() })).unit)
+        }
+
+    private def progress(p: Progress, parent: Long)(using Frame): Unit < (Async & Scope) =
+        def set(id: Long, v: Double): Unit = Ffi.kg_widget_set_value(id, (v.max(0).min(1) * 100).toFloat.toString)
+        widget(parent, Widget.Progress)(_ => ()).map { id =>
+            p.value match
+                case v: Double                    => Sync.defer(set(id, v))
+                case s: Signal[Double] @unchecked => Fiber.init(s.observe(v => Sync.defer { set(id, v); Ffi.kg_commit() })).unit
+        }
 
     private def button(b: Button, parent: Long)(using Frame): Unit < (Async & Scope) =
         widget(parent, Widget.Button)(Ffi.kg_widget_set_variant(_, b.variant.ordinal)).map { id =>

@@ -1,7 +1,6 @@
 package kyo.gpui.kit
 
 import kyo.*
-import kyo.gpui.kit.internal.Inputs
 import kyo.gpui.kit.internal.KitBackend
 import kyo.gpui.runtime.Ffi
 import kyo.gpui.runtime.FfiCodes.Widget
@@ -17,7 +16,7 @@ object KitHeadless:
     def withView[A, S](width: Int, height: Int)(view: => View < (Async & Scope))(f: Window => A < (S & Async & Scope))(using
         Frame
     ): A < (S & Async) =
-        Sync.defer(Ffi.kg_set_text_callback(Inputs.textCallback)).andThen(
+        Sync.defer(Ffi.kg_set_text_callback(KitBackend.textCallback)).andThen(
             kyo.gpui.runtime.Headless.run(width, height)(view.map(KitBackend.mount))(f)
         )
 

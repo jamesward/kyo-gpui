@@ -33,10 +33,8 @@ jobs:
         pattern: examples-*
         path: target/dist
         merge-multiple: true
-    - name: Start sbt
-      run: for _ in 1 2 3; do ./sbta --batch about && break; sleep 5; done
     - name: Publish to Maven Central
-      run: ./sbta --batch ci-release
+      run: ./sbta --batch --server ci-release
       env:
         KYO_GPUI_NATIVE_DIR: target/native-all
         PGP_PASSPHRASE: ${{ secrets.PGP_PASSPHRASE }}

@@ -39,7 +39,7 @@ Commands:
 
 - Validation: `./sbta extractSkillsJars` then `./sbta "Test / compile; testFull; counter / nativeLink; workers / nativeLink; greeter / nativeLink; e2e / testFull"`. CI (`.github/workflows/ci.pkl`, on stock Ubuntu and macOS runners) runs the headless and e2e tests on pushes and pull requests; its release path (tags, weekly, and `gh workflow run ci.yaml`) adds `examplesDist`, e2e against those binaries (`KYO_GPUI_EXAMPLES=target/dist`), `nativeAsm`, `nativeShared`, `publishLocal` and building `it/hello-gpui` and `it/hello-gpui-kit` (standalone flat builds like a user's: the root, `jvm`, for development, and `native` on the same sources, what ships) against those jars; on NixOS, `examplesDistDocker` builds the Ubuntu binaries in `ubuntu/Dockerfile`. DEV.md has the details. Run sbt with `--batch` from a shell; the thin client sometimes fails to connect while the server boots.
 - Tests run headless in GPUI's `TestApp` (fake platform: no display, no GPU, simulated input), so they don't need or touch a desktop session. `kyo.gpui.runtime.Headless` (runtime's test sources, which both libraries' tests depend on) mounts a tree, clicks, hovers or types into nodes by their laid-out bounds, and returns a `Snapshot` of the shim's tree with each node's bounds; `kyo.gpui.Headless.withUI` and `kyo.gpui.kit.KitHeadless.withView` wrap it. Suites extend `GpuiTest` or `KitTest`, which run their tests one at a time across the process because they share one window.
-- Each library has three builds of its Rust shim (profiles in `native/Cargo.toml`, target dirs `native/target/<shim>*`), each run by the matching `nativeConfig`, so Rust changes are picked up by `nativeLink`, `test`, `run` and `nativeLinkReleaseFull`:
+- Each library has three builds of its Rust shim (profiles in `native/Cargo.toml`; every build shares the cargo target dir `native/target/shim`, and its outputs are copied to `native/target/out/<build>/<profile>/`), each run by the matching `nativeConfig`, so Rust changes are picked up by `nativeLink`, `test`, `run` and `nativeLinkReleaseFull`:
   - `cargoBuild`: dev profile, for `run` and `nativeLink` (Scala Native debug mode, incremental).
   - `cargoBuildTest`: dev profile with the `test-support` feature (GPUI's `TestApp` and `kg_test_*`), for the test binary only.
   - `cargoBuildRelease`: size-optimized (`opt-level = "s"`, fat LTO, one codegen unit, `panic = "abort"`), for `nativeLinkReleaseFull`, which also uses Scala Native's `releaseSize` mode, full LTO, `--gc-sections` and `--strip-all`.
@@ -55,7 +55,7 @@ Commands:
 
 ## Maintenance routine
 
-`.factory/MAINTENANCE.md` is not set up yet.
+`.factory/MAINTENANCE.md` holds the maintenance and incident routine (from the `zen-of-maintenance` Skill).
 
 ## Exceptions
 

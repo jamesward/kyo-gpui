@@ -60,13 +60,11 @@ jobs {
         }
       }
       new {
-        // As in ci.pkl: the first command's server start can outlast its 300 s wait.
-        name = "Start sbt"
-        run = "for _ in 1 2 3; do ./sbta --batch about && break; sleep 5; done"
-      }
-      new {
         name = "Publish to Maven Central"
-        run = "./sbta --batch ci-release"
+        // In sbt's own process (--server), not through a background server: a server started by an earlier step
+        // lacks this step's secrets, and sbt-ci-release then skips publishing and still succeeds (0.0.2's first
+        // release run). This also avoids the client's 300 s wait for a server to start.
+        run = "./sbta --batch --server ci-release"
         env {
           // packageBin takes every platform's shim sources from here (<dir>/<shim>/) instead of building them.
           ["KYO_GPUI_NATIVE_DIR"] = "target/native-all"

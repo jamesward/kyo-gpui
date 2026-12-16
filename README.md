@@ -4,8 +4,8 @@ Native desktop windows for [kyo-ui](https://getkyo.io/latest/kyo-ui/), rendered 
 
 There are two libraries; an app uses one of them:
 
-- **kyo-gpui** renders kyo-ui `UI` values: the same HTML-style elements and styles kyo-ui renders in a browser.
-- **kyo-gpui-kit** renders [gpui-component](https://github.com/longbridge/gpui-component)'s widgets (buttons, labels, text inputs) with its own Scala view types, on kyo-core alone. See [kyo-gpui-kit](#kyo-gpui-kit).
+- **kyo-gpui** [![javadocs.dev](https://www.javadocs.dev/com.jamesward/kyo-gpui_native0.5_3/badge.svg)](https://www.javadocs.dev/com.jamesward/kyo-gpui_native0.5_3/latest) renders kyo-ui `UI` values: the same HTML-style elements and styles kyo-ui renders in a browser.
+- **kyo-gpui-kit** [![javadocs.dev](https://www.javadocs.dev/com.jamesward/kyo-gpui-kit_native0.5_3/badge.svg)](https://www.javadocs.dev/com.jamesward/kyo-gpui-kit_native0.5_3/latest) renders [gpui-component](https://github.com/longbridge/gpui-component)'s widgets (buttons, labels, text inputs) with its own Scala view types, on kyo-core alone. See [kyo-gpui-kit](#kyo-gpui-kit).
 
 Both keep kyo-ui's model: the UI is a value, signals update only what is bound to them, and event handlers are kyo effects.
 
@@ -130,7 +130,7 @@ end Greeter
 A `View` is an immutable tree, like a kyo-ui `UI`:
 
 - **Layout:** `Column(...)` and `Row(...)`, with `.gap(px)` and `.padding(px)`; rows center their children vertically.
-- **Widgets:** `Label(text)`; `Button(text)` with `.primary`, `.secondary`, `.danger`, `.ghost` or `.outline`, and `.onClick(effect)`; `Input(ref)` with `.placeholder(text)`. Label and button text is a `String` or a `Signal[String]`, which updates that widget alone.
+- **Widgets:** `Label(text)`; `Button(text)` with `.primary`, `.secondary`, `.danger`, `.ghost` or `.outline`, and `.onClick(effect)`; `Input(ref)` with `.placeholder(text)`; `Checkbox(ref)` with `.label(text)`, bound both ways to a `SignalRef[Boolean]`; `Switch(ref)` with `.label(text)`, the same as a toggle switch; `Chip(text)` with `.primary`, `.success`, `.warning`, `.danger` or `.info`, a small colored label (gpui-component's `Tag`, renamed to stay clear of `kyo.Tag`); `Progress(value)`, a bar for a `Double` from 0 to 1 or a `Signal[Double]`. Label, button, checkbox, switch and chip text is a `String` or a `Signal[String]`, which updates that widget alone.
 - **Regions:** `View.reactive(signal)(value => view)`, `View.when(signal)(view)` and `View.foreach(signal)(item => view)` rebuild their part of the tree when the signal changes.
 - **Inputs** are bound both ways to a `SignalRef[String]`: typing sets it, and setting it replaces the text. An input keeps its text, caret and focus when the tree around it updates, and when a region rebuilds it bound to the same `SignalRef`.
 
@@ -196,7 +196,7 @@ sbt native/nativeLink   # the binary you ship
 
 - Linux x86_64 and macOS on Apple silicon only for now; other platforms need their own build of the shim in the jar.
 - kyo-gpui has no text inputs, selects or checkboxes (GPUI has no built-in text input), and neither library has SVG, charts or drag and drop.
-- kyo-gpui-kit covers a small part of gpui-component so far: labels, buttons and single-line inputs.
+- kyo-gpui-kit covers a small part of gpui-component so far: labels, buttons, single-line inputs, checkboxes, switches, chips and progress bars.
 - GPUI has no CSS engine, so selectors, stylesheets, transitions, filters and gradients are ignored.
 - Text inside a paragraph lays out as a wrapping row of text runs, not as true inline text flow.
 

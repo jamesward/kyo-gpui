@@ -1,7 +1,6 @@
 package kyo.gpui.kit
 
 import kyo.*
-import kyo.gpui.kit.internal.Inputs
 import kyo.gpui.kit.internal.KitBackend
 import kyo.gpui.runtime.EventLoop
 import kyo.gpui.runtime.Ffi
@@ -19,7 +18,7 @@ object Kit:
       *   when GPUI can't start, for example without a display; the reason is printed on stderr
       */
     def run(title: String = "kyo-gpui-kit", width: Int = 800, height: Int = 600)(view: => View < (Async & Scope))(using Frame): Unit =
-        Ffi.kg_set_text_callback(Inputs.textCallback)
+        Ffi.kg_set_text_callback(KitBackend.textCallback)
         if !EventLoop.run(title, width, height)(view.map(KitBackend.mount)) then
             throw KitException("GPUI failed to start; see the message above")
     end run

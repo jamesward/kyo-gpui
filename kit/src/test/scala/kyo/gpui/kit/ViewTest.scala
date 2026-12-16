@@ -111,4 +111,68 @@ class ViewTest extends KitTest:
         }
     }
 
+    "a checkbox sets its ref, and shows the ref's value" in {
+        Signal.initRef(false).map { done =>
+            show(Column(Checkbox(done).label("Done"), Label(done.map(d => if d then "yes" else "no")))) { w =>
+                for
+                    s0 <- w.await(_.labelled("Done").exists(_.bounds.nonEmpty))
+                    _  <- w.click(s0.labelled("Done").get)
+                    s1 <- w.await(s => s.labelled("yes").nonEmpty && s.labelled("Done").exists(_.value == "true"))
+                    // A second click asks for the opposite of what the box now shows, so it had taken the ref's value.
+                    _  <- w.click(s1.labelled("Done").get)
+                    s2 <- w.await(s => s.labelled("no").nonEmpty && s.labelled("Done").exists(_.value == "false"))
+                    _  <- done.set(true)
+                    s3 <- w.await(_.labelled("Done").exists(_.value == "true"))
+                yield
+                    assert(s0.labelled("Done").exists(_.value == "false"))
+                    assert(s1.labelled("yes").nonEmpty, s1.widgetTexts.toString)
+                    assert(s2.labelled("no").nonEmpty, s2.widgetTexts.toString)
+                    assert(s3.labelled("Done").exists(_.value == "true"))
+            }
+        }
+    }
+
+    "a progress bar follows its signal, clamped to 0 to 1" in {
+        Signal.initRef(0.25).map { p =>
+            show(Column(Progress(p), Progress(1.5))) { w =>
+                def values(s: Snapshot) = s.widgets(kyo.gpui.runtime.FfiCodes.Widget.Progress).map(_.value)
+                for
+                    s0 <- w.await(s => values(s) == Chunk("25.0", "100.0"))
+                    _  <- p.set(0.5)
+                    s1 <- w.await(s => values(s).headOption.contains("50.0"))
+                yield
+                    assert(values(s0) == Chunk("25.0", "100.0"), values(s0).toString)
+                    assert(values(s1).headOption.contains("50.0"), values(s1).toString)
+            }
+        }
+    }
+
+    "a switch sets its ref, and shows the ref's value" in {
+        Signal.initRef(true).map { on =>
+            show(Column(Switch(on).label("Wi-Fi"), Label(on.map(o => if o then "on" else "off")))) { w =>
+                for
+                    s0 <- w.await(_.labelled("Wi-Fi").exists(_.bounds.nonEmpty))
+                    _  <- w.click(s0.labelled("Wi-Fi").get)
+                    s1 <- w.await(s => s.labelled("off").nonEmpty && s.labelled("Wi-Fi").exists(_.value == "false"))
+                yield
+                    assert(s0.labelled("Wi-Fi").exists(_.value == "true"))
+                    assert(s1.labelled("off").nonEmpty, s1.widgetTexts.toString)
+            }
+        }
+    }
+
+    "a chip shows its text, which can follow a signal" in {
+        Signal.initRef("draft").map { status =>
+            show(Row(Chip("v0.0.2").success, Chip(status).warning)) { w =>
+                for
+                    s0 <- w.await(_.labelled("draft").exists(_.bounds.nonEmpty))
+                    _  <- status.set("published")
+                    s1 <- w.await(_.labelled("published").nonEmpty)
+                yield
+                    assert(s0.widgets(kyo.gpui.runtime.FfiCodes.Widget.Tag).map(_.text) == Chunk("v0.0.2", "draft"))
+                    assert(s1.labelled("published").nonEmpty, s1.widgetTexts.toString)
+            }
+        }
+    }
+
 end ViewTest

@@ -78,7 +78,7 @@ jobs {
         }
       }
       new {
-        // The shims build six ways (dev, tests and release, for each library); free the runner's
+        // The shims build in several ways (dev, tests and release, for each library); free the runner's
         // preinstalled toolchains this build doesn't use.
         name = "Free disk space"
         `if` = linux
@@ -124,15 +124,10 @@ jobs {
       new {
         uses = "actions/cache@v4"
         with {
-          // Each library's shim builds (release and assembly share one); not older layouts' directories.
+          // The target directory every build of the shim shares (build.sbt's cargo); not the copies of its outputs.
           ["path"] = """
             ~/.cargo/registry
-            native/target/kyo_gpui
-            native/target/kyo_gpui-test-support
-            native/target/kyo_gpui_kit
-            native/target/kyo_gpui_kit-test-support
-            native/target/kyo_gpui-shared
-            native/target/kyo_gpui_kit-shared
+            native/target/shim
             """
           ["key"] = "cargo-${{ matrix.platform }}-${{ hashFiles('native/Cargo.lock', 'native/Cargo.toml', 'native/src/**', 'native/vendor/**') }}"
           ["restore-keys"] = "cargo-${{ matrix.platform }}-"
@@ -207,10 +202,15 @@ jobs {
         name = "Build apps on the jars"
         `if` = release
         run = """
+          # The root build's sbt server (a 6 GB heap) isn't needed from here on. With it and an it/ build's
+          # server both running, a Linux runner lost contact in this step (release run 49649867270),
+          # likely from running out of memory, so each server stops once it's done.
+          ./sbta --batch shutdown
           for app in hello-gpui hello-gpui-kit; do
             cd "it/$app"
             for _ in 1 2 3; do ../../sbta --batch about && break; sleep 5; done
             ../../sbta --batch "native/nativeLink; native/Test/compile; Test/compile"
+            ../../sbta --batch shutdown
             cd ../..
           done
           """

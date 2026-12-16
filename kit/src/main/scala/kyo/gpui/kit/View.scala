@@ -69,6 +69,28 @@ final case class Button(text: View.Content, variant: ButtonVariant = ButtonVaria
     def onClick(action: => Any < Async): Button = copy(onClick = Present(action))
 end Button
 
+/** A checkbox bound both ways to `checked`: clicking sets it, and setting it checks or clears the box. */
+final case class Checkbox(checked: SignalRef[Boolean], label: View.Content = "") extends View:
+    def label(text: View.Content): Checkbox = copy(label = text)
+
+/** A toggle switch bound both ways to `on`, like [[Checkbox]]. */
+final case class Switch(on: SignalRef[Boolean], label: View.Content = "") extends View:
+    def label(text: View.Content): Switch = copy(label = text)
+
+enum ChipVariant derives CanEqual:
+    case Secondary, Primary, Success, Warning, Danger, Info
+
+/** A small colored label, such as a status: gpui-component's `Tag`, named so it doesn't clash with `kyo.Tag`. */
+final case class Chip(text: View.Content, variant: ChipVariant = ChipVariant.Secondary) extends View:
+    def primary: Chip = copy(variant = ChipVariant.Primary)
+    def success: Chip = copy(variant = ChipVariant.Success)
+    def warning: Chip = copy(variant = ChipVariant.Warning)
+    def danger: Chip = copy(variant = ChipVariant.Danger)
+    def info: Chip   = copy(variant = ChipVariant.Info)
+
+/** A progress bar showing `value`, from 0 to 1. */
+final case class Progress(value: Double | Signal[Double]) extends View
+
 /** A single-line text input bound both ways to `value`: typing sets it, and setting it replaces the text. */
 final case class Input(value: SignalRef[String], placeholder: String = "") extends View:
     def placeholder(text: String): Input = copy(placeholder = text)
