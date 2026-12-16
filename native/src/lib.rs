@@ -76,6 +76,8 @@ struct Node {
     placeholder: SharedString,
     value: SharedString,
     value_version: u64,
+    /// A widget's other properties by name (`kg_widget_set_prop`), as each widget in src/kit/ reads them.
+    props: HashMap<String, SharedString>,
 }
 
 impl Node {
@@ -95,6 +97,7 @@ impl Node {
             placeholder: SharedString::default(),
             value: SharedString::default(),
             value_version: 0,
+            props: HashMap::new(),
         }
     }
 }
@@ -551,6 +554,18 @@ pub unsafe extern "C" fn kg_widget_set_placeholder(id: u64, text: *const c_char)
     }
 }
 
+/// Sets a widget property, such as an alert's title or a slider's step; each widget documents the ones it reads.
+///
+/// # Safety
+/// `name` and `value` must be null or valid NUL-terminated strings.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn kg_widget_set_prop(id: u64, name: *const c_char, value: *const c_char) {
+    let (name, value) = unsafe { (read_str(name), read_str(value)) };
+    if let Some(n) = tree().nodes.get_mut(&id) {
+        n.props.insert(name, value.into());
+    }
+}
+
 /// Sets an input widget's value; the widget applies it on the next frame without reporting a change.
 ///
 /// # Safety
@@ -582,8 +597,21 @@ fn build(t: &Tree, id: u64, window: &mut Window, cx: &mut App) -> AnyElement {
         return n.text.clone().into_any_element();
     }
     if n.kind == KIND_WIDGET {
+        // A widget's children are views it contains: a group box's content, a tab's panel, a dialog's body.
         #[cfg(feature = "kit")]
-        return kit::build(id, n, window, cx);
+        {
+            let record = RECORD_BOUNDS.load(Ordering::Relaxed);
+            let children: Vec<AnyElement> = n
+                .children
+                .iter()
+                .map(|c| {
+                    let el = build(t, *c, window, cx);
+                    // The widget places its children itself, so each records its own bounds through a wrapper.
+                    if record { record_children_bounds(div(), vec![*c]).child(el).into_any_element() } else { el }
+                })
+                .collect();
+            return kit::build(id, n, children, window, cx);
+        }
         #[cfg(not(feature = "kit"))]
         return div().into_any_element();
     }

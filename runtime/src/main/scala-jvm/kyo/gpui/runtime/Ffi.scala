@@ -40,6 +40,7 @@ private[gpui] object Ffi extends FfiApi:
     private lazy val widgetSetVariant   = fn("kg_widget_set_variant", None, JAVA_LONG, JAVA_INT)
     private lazy val widgetPlaceholder  = fn("kg_widget_set_placeholder", None, JAVA_LONG, ADDRESS)
     private lazy val widgetValue        = fn("kg_widget_set_value", None, JAVA_LONG, ADDRESS)
+    private lazy val widgetProp         = fn("kg_widget_set_prop", None, JAVA_LONG, ADDRESS, ADDRESS)
     private lazy val commit             = fn("kg_commit", None)
     private lazy val setEventCallback   = fn("kg_set_event_callback", None, ADDRESS)
     private lazy val setTextCallback    = fn("kg_set_text_callback", None, ADDRESS)
@@ -71,6 +72,8 @@ private[gpui] object Ffi extends FfiApi:
     def kg_widget_set_variant(id: Long, variant: Int): Unit     = (widgetSetVariant.invokeExact(id, variant): Unit)
     def kg_widget_set_placeholder(id: Long, text: String): Unit = withCString(text)(t => (widgetPlaceholder.invokeExact(id, t): Unit))
     def kg_widget_set_value(id: Long, text: String): Unit       = withCString(text)(t => (widgetValue.invokeExact(id, t): Unit))
+    def kg_widget_set_prop(id: Long, name: String, value: String): Unit =
+        withCString(name)(n => withCString(value)(v => (widgetProp.invokeExact(id, n, v): Unit)))
     def kg_commit(): Unit                                       = (commit.invokeExact(): Unit)
 
     def kg_run(title: String, width: Float, height: Float): Boolean =

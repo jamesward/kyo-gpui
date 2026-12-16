@@ -62,6 +62,10 @@ private[gpui] object Headless:
         def hover(node: Snapshot)(using Frame): Unit < Sync =
             at(node)((x, y) => TestFfi.kg_test_hover(x, y))
 
+        /** Clicks at (`x`, `y`), for a part of a widget that has no node of its own, such as an alert's close button. */
+        def clickAt(x: Double, y: Double)(using Frame): Unit < Sync =
+            Sync.defer(TestFfi.kg_test_click(x.toFloat, y.toFloat))
+
         /** Moves the pointer to (`x`, `y`). */
         def hoverAt(x: Double, y: Double)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_hover(x.toFloat, y.toFloat))

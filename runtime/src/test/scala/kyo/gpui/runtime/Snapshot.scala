@@ -24,7 +24,8 @@ final case class Snapshot(
     bounds: Maybe[Rect],
     text: String,
     children: Chunk[Snapshot],
-    value: String = ""
+    value: String = "",
+    props: Map[String, String] = Map.empty
 ):
     def isText: Boolean   = kind == FfiCodes.NodeKind.Text
     def isWidget: Boolean = kind == FfiCodes.NodeKind.Widget
@@ -89,7 +90,10 @@ object Snapshot:
         val kind = f(2).split('.')
         val widget = if kind.length > 1 then kind(1).toInt else 0
         val value  = if f.length > 9 then unescape(f(9)) else ""
-        Row(f(0).toInt, Snapshot(f(1).toLong, kind(0).toInt, widget, (f(3).toInt & 1) != 0, bounds, text, Chunk.empty, value))
+        val props = if f.length > 10 && f(10).nonEmpty then
+            unescape(f(10)).split('\u0001').toSeq.map(_.split("=", 2)).collect { case Array(k, v) => k -> v }.toMap
+        else Map.empty[String, String]
+        Row(f(0).toInt, Snapshot(f(1).toLong, kind(0).toInt, widget, (f(3).toInt & 1) != 0, bounds, text, Chunk.empty, value, props))
     end row
 
     private def unescape(s: String): String =

@@ -56,6 +56,8 @@ struct Harness {
 impl Harness {
     fn draw(&mut self) {
         self.app.run_until_parked();
+        // Only what this frame draws has bounds, so a node no longer shown (a hidden tab panel) reads as unlaid-out.
+        BOUNDS.lock().unwrap_or_else(|e| e.into_inner()).clear();
         if let Some(w) = self.window.as_mut() {
             w.draw();
         }
@@ -186,14 +188,18 @@ fn write_node(out: &mut String, t: &Tree, bounds: &HashMap<u64, [f32; 4]>, id: u
         .unwrap_or_else(|| "-\t-\t-\t-".into());
     // A widget node's kind reads `2.<widget code>`.
     let kind = if n.kind == KIND_WIDGET { format!("{}.{}", n.kind, n.widget) } else { n.kind.to_string() };
-    let _ = writeln!(out, "{depth}\t{id}\t{kind}\t{}\t{b}\t{}\t{}", n.listeners, escape(&n.text), escape(&n.value));
+    // A widget's props, sorted, as `name=value` joined by U+0001.
+    let mut props: Vec<String> = n.props.iter().map(|(k, v)| format!("{k}={v}")).collect();
+    props.sort();
+    let props = escape(&props.join("\u{1}"));
+    let _ = writeln!(out, "{depth}\t{id}\t{kind}\t{}\t{b}\t{}\t{}\t{props}", n.listeners, escape(&n.text), escape(&n.value));
     for c in &n.children {
         write_node(out, t, bounds, *c, depth + 1);
     }
 }
 
 /// Draws a frame, then returns the tree under the root, one node a line in depth-first order:
-/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text \t value` (a widget's kind is
+/// `depth \t id \t kind \t listeners \t x \t y \t width \t height \t text \t value \t props` (a widget's kind is
 /// `2.<widget>`), with `-` for bounds the
 /// last frame didn't lay out and `\\`, `\t`, `\n` escaped in the text. Free it with
 /// [`kg_string_free`].

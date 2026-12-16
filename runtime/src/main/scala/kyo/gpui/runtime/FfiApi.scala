@@ -22,6 +22,7 @@ private[gpui] trait FfiApi:
     def kg_widget_set_variant(id: Long, variant: Int): Unit
     def kg_widget_set_placeholder(id: Long, text: String): Unit
     def kg_widget_set_value(id: Long, text: String): Unit
+    def kg_widget_set_prop(id: Long, name: String, value: String): Unit
     def kg_commit(): Unit
 
     /** Sets the function the shim calls on the GPUI main thread with a node and an event kind. */
@@ -56,6 +57,27 @@ private[gpui] object FfiCodes:
         val Progress = 5
         val Switch   = 6
         val Tag      = 7
+        // native/src/kit/display.rs
+        val Alert           = 8
+        val Badge           = 9
+        val Separator       = 10
+        val Spinner         = 11
+        val Skeleton        = 12
+        val Kbd             = 13
+        val Link            = 14
+        val Avatar          = 15
+        val Breadcrumb      = 16
+        val DescriptionList = 17
+        val Empty           = 18
+        val GroupBox        = 19
+        // native/src/kit/controls.rs
+        val RadioGroup  = 20
+        val Rating      = 21
+        val Pagination  = 22
+        val Slider      = 23
+        val Tabs        = 24
+        val Collapsible = 25
+        val Accordion   = 26
 
     object Listen:
         val Click = 1

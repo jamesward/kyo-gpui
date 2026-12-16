@@ -23,6 +23,10 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::label::Label;
 use gpui_component::Root;
 
+mod controls;
+mod display;
+mod more;
+
 use super::{EVENT_CHANGE, EVENT_CLICK, KIND_WIDGET, LISTEN_CLICK, Node, RootView, Tree, fire, fire_text};
 
 /// Widget codes for `kg_widget_set_kind`, matching the kit's Scala `FfiCodes.Widget`.
@@ -90,6 +94,7 @@ pub(crate) fn retain(t: &Tree) {
         .filter(|(_, n)| n.kind == KIND_WIDGET && n.widget == WIDGET_INPUT)
         .map(|(id, n)| state_key(*id, n))
         .collect();
+    controls::retain(t);
     INPUTS.with_borrow_mut(|m| {
         m.retain(|key, _| alive.contains(key));
         for slot in m.values_mut() {
@@ -98,7 +103,23 @@ pub(crate) fn retain(t: &Tree) {
     });
 }
 
-pub(crate) fn build(id: u64, n: &Node, window: &mut Window, cx: &mut App) -> AnyElement {
+/// A widget property (`kg_widget_set_prop`), if set.
+pub(crate) fn prop<'a>(n: &'a Node, name: &str) -> Option<&'a gpui::SharedString> {
+    n.props.get(name)
+}
+
+/// A widget property parsed as `T`, or `default` when unset or unparsable.
+pub(crate) fn prop_or<T: std::str::FromStr>(n: &Node, name: &str, default: T) -> T {
+    prop(n, name).and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
+/// A widget property that is `true` when set to "true".
+pub(crate) fn flag(n: &Node, name: &str) -> bool {
+    prop(n, name).is_some_and(|v| v.as_ref() == "true")
+}
+
+/// Builds the widget node `n`, whose child views, already built, are `children`.
+pub(crate) fn build(id: u64, n: &Node, children: Vec<AnyElement>, window: &mut Window, cx: &mut App) -> AnyElement {
     let widget = match n.widget {
         WIDGET_LABEL => Label::new(n.text.clone()).into_any_element(),
         WIDGET_BUTTON => button(id, n).into_any_element(),
@@ -109,7 +130,10 @@ pub(crate) fn build(id: u64, n: &Node, window: &mut Window, cx: &mut App) -> Any
         WIDGET_PROGRESS => Progress::new(ElementId::Integer(id))
             .value(n.value.parse::<f32>().unwrap_or(0.))
             .into_any_element(),
-        _ => return div().into_any_element(),
+        _ => match more::build(id, n, children, window, cx) {
+            Some(el) => el,
+            None => return div().into_any_element(),
+        },
     };
     let mut el = div();
     *el.style() = n.style.clone();

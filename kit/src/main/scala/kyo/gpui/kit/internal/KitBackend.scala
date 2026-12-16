@@ -35,7 +35,7 @@ private[kit] object KitBackend:
         style(id, Prop.Display)
         style(id, Prop.FlexDirection, i = 1)
 
-    private def render(view: View, parent: Long)(using Frame): Unit < (Async & Scope) =
+    private[kit] def render(view: View, parent: Long)(using Frame): Unit < (Async & Scope) =
         view match
             case View.Fragment(children) => Kyo.foreachDiscard(children)(render(_, parent))
             case View.Reactive(signal)   => Regions.reactive(parent, signal)(column)(render)
@@ -49,6 +49,8 @@ private[kit] object KitBackend:
             case s: Switch   => toggle(Widget.Switch, s.on, s.label, parent)
             case t: Chip     => widget(parent, Widget.Tag)(Ffi.kg_widget_set_variant(_, t.variant.ordinal)).map(text(_, t.text))
             case p: Progress => progress(p, parent)
+            case w: WidgetView => w.mount(parent)
+            case other       => throw IllegalStateException(s"kyo-gpui-kit can't render $other")
 
     private def stack(s: Stack, parent: Long)(using Frame): Unit < (Async & Scope) =
         Regions.append(parent, NodeKind.Element) { id =>
@@ -69,7 +71,7 @@ private[kit] object KitBackend:
         }
 
     /** Sets the widget's text, and for a signal keeps it current for the rest of the enclosing `Scope`. */
-    private def text(id: Long, content: View.Content)(using Frame): Unit < (Async & Scope) =
+    private[kit] def text(id: Long, content: View.Content)(using Frame): Unit < (Async & Scope) =
         content match
             case s: String                    => Sync.defer(Regions.setText(id, s))
             case s: Signal[String] @unchecked => Regions.bindText(id, s)
@@ -81,7 +83,8 @@ private[kit] object KitBackend:
       * id; input keys are above every node id).
       */
     def textCallback(key: Long, kind: Int, value: String): Unit =
-        Option(checkboxes.get(key)) match
+        if Widgets.changed(key, value) then ()
+        else Option(checkboxes.get(key)) match
             case Some(ref) if kind == Event.Change =>
                 import AllowUnsafe.embrace.danger
                 given Frame = Frame.internal

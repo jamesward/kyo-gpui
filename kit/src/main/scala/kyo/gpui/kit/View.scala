@@ -9,7 +9,7 @@ import kyo.*
   * changes. An [[Input]] keeps its caret and focus while everything around it updates, and also when a region rebuilds it, as
   * long as it is bound to the same `SignalRef`.
   */
-sealed abstract class View derives CanEqual
+abstract class View private[kit] () derives CanEqual
 
 object View:
 

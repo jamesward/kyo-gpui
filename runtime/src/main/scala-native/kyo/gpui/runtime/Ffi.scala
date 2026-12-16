@@ -23,6 +23,8 @@ private[gpui] object Ffi extends FfiApi:
     def kg_widget_set_variant(id: Long, variant: Int): Unit          = Raw.kg_widget_set_variant(id, variant)
     def kg_widget_set_placeholder(id: Long, text: String): Unit      = Zone(Raw.kg_widget_set_placeholder(id, toCString(text)))
     def kg_widget_set_value(id: Long, text: String): Unit            = Zone(Raw.kg_widget_set_value(id, toCString(text)))
+    def kg_widget_set_prop(id: Long, name: String, value: String): Unit =
+        Zone(Raw.kg_widget_set_prop(id, toCString(name), toCString(value)))
     def kg_commit(): Unit                                            = Raw.kg_commit()
     def kg_run(title: String, width: Float, height: Float): Boolean = Zone(Raw.kg_run(toCString(title), width, height))
 
@@ -66,6 +68,7 @@ private object Raw:
     def kg_widget_set_variant(id: Long, variant: Int): Unit                                         = extern
     def kg_widget_set_placeholder(id: Long, text: CString): Unit                                    = extern
     def kg_widget_set_value(id: Long, text: CString): Unit                                          = extern
+    def kg_widget_set_prop(id: Long, name: CString, value: CString): Unit                           = extern
     def kg_commit(): Unit                                                                           = extern
 
     /** `@blocking` lets the GC run while this thread sits in GPUI's event loop. */
