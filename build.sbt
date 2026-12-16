@@ -437,13 +437,13 @@ def example(id: String, lib: Project, mainClassName: String, openssl: Boolean): 
 
 lazy val counter = example("counter", gpui, "examples.Counter", openssl = true)
 lazy val workers = example("workers", gpui, "examples.Workers", openssl = true)
-lazy val greeter = example("greeter", kit, "examples.kit.Greeter", openssl = false)
+lazy val kitchenSink = example("kitchenSink", kit, "examples.kit.KitchenSink", openssl = false)
 
 /** The released name of each example: kyo-gpui-example-<id>-<platform> or kyo-gpui-kit-example-<id>-<platform>. */
 val exampleNames: Seq[(String, String)] = Seq(
   "counter" -> "kyo-gpui-example-counter",
   "workers" -> "kyo-gpui-example-workers",
-  "greeter" -> "kyo-gpui-kit-example-greeter",
+  "kitchenSink" -> "kyo-gpui-kit-example-kitchen-sink",
 ).map { case (id, name) => id -> s"$name-${HostPlatform.current.id}" }
 
 def exampleName(id: String): String = exampleNames.toMap.apply(id)
@@ -470,7 +470,7 @@ lazy val e2e = native("e2e", "e2e")
             vars(Map(
               "counter" -> c.toPath((counter / Compile / nativeLink).value).toString,
               "workers" -> c.toPath((workers / Compile / nativeLink).value).toString,
-              "greeter" -> c.toPath((greeter / Compile / nativeLink).value).toString,
+              "kitchenSink" -> c.toPath((kitchenSink / Compile / nativeLink).value).toString,
             ))
           }
       }
@@ -515,7 +515,7 @@ root / examplesDist := Def.uncached {
   val linked = Seq(
     "counter" -> converter.toPath((counter / Compile / nativeLinkReleaseFull).value).toFile,
     "workers" -> converter.toPath((workers / Compile / nativeLinkReleaseFull).value).toFile,
-    "greeter" -> converter.toPath((greeter / Compile / nativeLinkReleaseFull).value).toFile,
+    "kitchenSink" -> converter.toPath((kitchenSink / Compile / nativeLinkReleaseFull).value).toFile,
   )
   val dist = (ThisBuild / baseDirectory).value / "target" / "dist"
   IO.createDirectory(dist)

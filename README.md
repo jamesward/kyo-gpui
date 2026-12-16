@@ -93,6 +93,7 @@ The examples are in [`gpui/src/test/scala/examples`](gpui/src/test/scala/example
 
 - [`Counter`](gpui/src/test/scala/examples/Counter.scala): buttons updating a signal, and a `when` region.
 - [`Workers`](gpui/src/test/scala/examples/Workers.scala) (the GIF above): `Async.foreachDiscard` runs one fiber per worker; each publishes its progress, and the scheduler thread it ran on, to a shared `SignalRef` after every batch. A heartbeat fiber keeps ticking, and Cancel interrupts the job.
+- [`KitchenSink`](kit/src/test/scala/examples/kit/KitchenSink.scala) (kyo-gpui-kit, released as `kyo-gpui-kit-example-kitchen-sink-<platform>`): every kyo-gpui-kit component, a tab per group.
 
 ## What's supported
 
@@ -108,9 +109,9 @@ The examples are in [`gpui/src/test/scala/examples`](gpui/src/test/scala/example
 import kyo.*
 import kyo.gpui.kit.*
 
-object Greeter extends KitApp:
+object Hello extends KitApp:
 
-    override def title  = "kyo-gpui-kit greeter"
+    override def title  = "kyo-gpui-kit hello"
     override def width  = 360
     override def height = 240
 
@@ -126,8 +127,10 @@ object Greeter extends KitApp:
                 ).gap(8)
             ).gap(12).padding(16)
         }
-end Greeter
+end Hello
 ```
+
+[`KitchenSink`](kit/src/test/scala/examples/kit/KitchenSink.scala) is the example that shows every component, a tab per group with live state in `SignalRef`s, and starts with this input and greeting. Run it with `./sbta kitchenSink/run` ([DEV.md](DEV.md)); each release includes it as a binary.
 
 A `View` is an immutable tree, like a kyo-ui `UI`:
 
@@ -147,7 +150,7 @@ A `View` is an immutable tree, like a kyo-ui `UI`:
 - **Regions:** `View.reactive(signal)(value => view)`, `View.when(signal)(view)` and `View.foreach(signal)(item => view)` rebuild their part of the tree when the signal changes.
 - **Inputs** are bound both ways to a `SignalRef[String]`: typing sets it, and setting it replaces the text. An input keeps its text, caret and focus when the tree around it updates, and when a region rebuilds it bound to the same `SignalRef`.
 
-`KitApp` and `Kit.run(title, width, height)(view)` work like `GpuiApp` and `Gpui.run`. The Greeter is in [`kit/src/test/scala/examples`](kit/src/test/scala/examples/kit/Greeter.scala).
+`KitApp` and `Kit.run(title, width, height)(view)` work like `GpuiApp` and `Gpui.run`. The kitchen sink is in [`kit/src/test/scala/examples/kit`](kit/src/test/scala/examples/kit).
 
 ## Developing on the JVM
 

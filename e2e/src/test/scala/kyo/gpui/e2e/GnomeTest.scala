@@ -12,16 +12,18 @@ abstract class GnomeTest extends kyo.test.Test[Any]:
 
     type E2E = Async & Scope & Abort[CommandException | FileSystemException]
 
-    /** Starts `binary` (the build sets `KYO_GPUI_<EXAMPLE>`) in a fresh session, waits for its window titled `title` to show, and
-      * passes the session, the app's process and the window's frame rectangle to `f`.
+    /** Starts `binary` (the build sets `KYO_GPUI_<EXAMPLE>`) in a fresh session of a `screen` (width, height) monitor, waits for its
+      * window titled `title` to show, and passes the session, the app's process and the window's frame rectangle to `f`.
       */
-    protected def withWindow[A](binary: String, title: String)(f: (GnomeSession, Process, Rect) => A < E2E)(using Frame): A < E2E =
+    protected def withWindow[A](binary: String, title: String, screen: (Int, Int) = (1024, 768))(
+        f: (GnomeSession, Process, Rect) => A < E2E
+    )(using Frame): A < E2E =
         GnomeSession.available.map {
             case false => cancel("gnome-shell, dbus-daemon, gdbus or ffmpeg not on PATH; run inside `nix develop`")
             case true =>
                 for
                     path    <- example(binary)
-                    session <- GnomeSession.start()
+                    session <- GnomeSession.start(screen._1, screen._2)
                     app     <- session.launch(binary.toLowerCase, path)
                     _       <- session.await(30.seconds)(session.windowFrame(title))
                     _       <- Async.sleep(2.seconds) // let the first frame and the header bar paint

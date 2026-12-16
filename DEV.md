@@ -36,7 +36,7 @@ On Linux, the [Nix](https://nixos.org/) flake's dev shell has everything: JDK 25
 
 ```bash
 nix develop
-./sbta counter/run          # or workers/run, greeter/run
+./sbta counter/run          # or workers/run, kitchenSink/run
 ```
 
 On macOS you need Xcode (GPUI compiles Metal shaders), a JDK 25, the latest stable Rust, and Homebrew's OpenSSL (`brew install openssl@3`). The GNOME e2e tests cancel there; a smoke test starts each example instead.
@@ -74,7 +74,7 @@ programs.nix-ld.libraries = with pkgs; [
   }
   ```
 
-- **End to end** (`./sbta e2e/test`): the examples run as native Wayland clients of a private, headless GNOME Shell with its own D-Bus session and Wayland socket, so it neither needs nor touches your desktop ([`GnomeSession`](e2e/src/main/scala/kyo/gpui/e2e/GnomeSession.scala), with kyo-system's `Command` for processes). The tests check GNOME's header bar and its close button on the counter, that Start fills the Workers progress bars, and that typing into the Greeter's input (on a virtual keyboard) shows its greeting. They use this build's development links, or with `KYO_GPUI_EXAMPLES=target/dist` the `examplesDist` binaries, as CI does. Each failure names the session directory with its screenshots and logs. [`WorkersLayout`](e2e/src/main/scala/kyo/gpui/e2e/WorkersLayout.scala) and [`GreeterLayout`](e2e/src/main/scala/kyo/gpui/e2e/GreeterLayout.scala) hold the positions they click and sample; update them when those examples' layouts change.
+- **End to end** (`./sbta e2e/test`): the examples run as native Wayland clients of a private, headless GNOME Shell with its own D-Bus session and Wayland socket, so it neither needs nor touches your desktop ([`GnomeSession`](e2e/src/main/scala/kyo/gpui/e2e/GnomeSession.scala), with kyo-system's `Command` for processes). The tests check GNOME's header bar and its close button on the counter, that Start fills the Workers progress bars, and that typing into the kitchen sink's name input on its Basics tab (on a virtual keyboard) shows its greeting. They use this build's development links, or with `KYO_GPUI_EXAMPLES=target/dist` the `examplesDist` binaries, as CI does. Each failure names the session directory with its screenshots and logs. [`WorkersLayout`](e2e/src/main/scala/kyo/gpui/e2e/WorkersLayout.scala) and [`KitchenSinkLayout`](e2e/src/main/scala/kyo/gpui/e2e/KitchenSinkLayout.scala) hold the positions they click and sample; update them when those examples' layouts change.
 - **The README's GIF** (`./sbta workersGif`): records the Workers example in the same private GNOME Shell and writes `assets/workers.gif`. Re-record it when the example or the window chrome changes.
 - **Using the published jars** (CI's release path does this): `it/hello-gpui` (a kyo-gpui app) and `it/hello-gpui-kit` (a kyo-gpui-kit app) are separate builds with no Rust step, each like one user's project, on a published version (`KYO_GPUI_VERSION`, default the latest release). Each has a JVM root project (`jvm`) and a Scala Native one (`native`) on the same sources; see [JVM builds](#jvm-builds-for-development). CI publishes this build locally as `0.0.0-ci-SNAPSHOT`, then links both `native` projects and compiles both roots against it.
 

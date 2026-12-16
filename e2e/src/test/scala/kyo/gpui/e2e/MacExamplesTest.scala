@@ -24,6 +24,6 @@ class MacExamplesTest extends GnomeTest:
 
     "the workers example starts" in keepsRunning("workers")
 
-    "the kit greeter starts" in keepsRunning("greeter")
+    "the kit kitchen sink starts" in keepsRunning("kitchenSink")
 
 end MacExamplesTest

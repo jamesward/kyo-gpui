@@ -2,23 +2,23 @@ package kyo.gpui.e2e
 
 import kyo.*
 
-/** Runs kyo-gpui-kit's Greeter example in a private headless GNOME Shell: libdecor decorates it, and typing into gpui-component's
-  * input reaches the `SignalRef` the greeting follows.
+/** Runs kyo-gpui-kit's kitchen sink example in a private headless GNOME Shell: libdecor decorates it, and typing into the Basics tab's
+  * name input reaches the `SignalRef` the greeting follows.
   */
-class GreeterGnomeTest extends GnomeTest:
+class KitchenSinkGnomeTest extends GnomeTest:
 
-    import GreeterLayout.*
+    import KitchenSinkLayout.*
 
     private def dark(rgb: (Int, Int, Int)): Boolean = rgb._1 < 128 && rgb._2 < 128 && rgb._3 < 128
 
     "GNOME decorates the window with a header bar" in {
-        withWindow("greeter", title) { (session, _, frame) =>
+        withWindow("kitchenSink", title, screen) { (session, _, frame) =>
             assert(frame.height > contentHeight + 20, s"no header bar above the ${contentHeight}px content: $frame (logs in ${session.dir})")
         }
     }
 
     "typing a name shows the greeting" in {
-        withWindow("greeter", title) { (session, _, frame) =>
+        withWindow("kitchenSink", title, screen) { (session, _, frame) =>
             val top                  = frame.y + frame.height - contentHeight
             val (gx, gy, gw, gh)     = greeting
             def greetingPixels(name: String) =
@@ -35,4 +35,4 @@ class GreeterGnomeTest extends GnomeTest:
         }
     }
 
-end GreeterGnomeTest
+end KitchenSinkGnomeTest
