@@ -3,7 +3,7 @@
 use gpui::{AnyElement, App, Window};
 
 use super::super::Node;
-use super::{controls, data, display, forms, layout, overlays, structure};
+use super::{chat, charts, controls, data, display, editor, forms, layout, misc, overlays, structure};
 
 /// Builds the widget `n.widget` if it is one of these, else `None`.
 pub(super) fn build(id: u64, n: &Node, children: Vec<AnyElement>, window: &mut Window, cx: &mut App) -> Option<AnyElement> {
@@ -15,6 +15,10 @@ pub(super) fn build(id: u64, n: &Node, children: Vec<AnyElement>, window: &mut W
         50..=64 => data::build(id, n, children, window, cx),
         65..=73 => layout::build(id, n, children, window, cx),
         74..=89 => structure::build(id, n, children, window, cx),
+        90..=99 => charts::build(id, n, children, cx),
+        100..=104 => editor::build(id, n, children, window, cx),
+        105..=109 => chat::build(id, n, children, window, cx),
+        110..=129 => misc::build(id, n, children, window, cx),
         _ => None,
     }
 }

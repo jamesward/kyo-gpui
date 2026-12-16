@@ -117,6 +117,30 @@ private[gpui] object FfiCodes:
         val Settings      = 75
         val Dock          = 76
         val Questionnaire = 77
+        // native/src/kit/charts.rs
+        val LineChart        = 90
+        val AreaChart        = 91
+        val BarChart         = 92
+        val PieChart         = 93
+        val RadarChart       = 94
+        val CandlestickChart = 95
+        val SankeyChart      = 96
+        // native/src/kit/editor.rs
+        val CodeEditor = 100
+        val DiffView   = 101
+        val Markdown   = 102
+        // native/src/kit/chat.rs
+        val ChatBubble      = 105
+        val ChatMessage     = 106
+        val Attachment      = 107
+        val MessageScroller = 108
+        // native/src/kit/misc.rs
+        val CommandMenu    = 110
+        val CommandPalette = 111
+        val ShimmerText    = 115
+        val CopyButton     = 116
+        val LiveRegion     = 117
+        val ChatMarker     = 118
 
     object Listen:
         val Click = 1

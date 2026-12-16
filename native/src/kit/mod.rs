@@ -23,11 +23,15 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::label::Label;
 use gpui_component::Root;
 
+mod charts;
+mod chat;
 mod controls;
 mod data;
 mod display;
+mod editor;
 mod forms;
 mod layout;
+mod misc;
 mod more;
 mod overlays;
 mod structure;
@@ -113,7 +117,7 @@ pub(crate) fn retain(t: &Tree) {
 
 /// Whether the widget builds its child views itself, on demand (a list's rows), rather than taking them built.
 pub(crate) fn builds_own_children(widget: u32) -> bool {
-    data::builds_own_children(widget) || structure::builds_own_children(widget)
+    data::builds_own_children(widget) || structure::builds_own_children(widget) || chat::builds_own_children(widget)
 }
 
 /// A widget property (`kg_widget_set_prop`), if set.

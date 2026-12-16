@@ -13,8 +13,10 @@ crate-type = ["staticlib"]
 gpui = "0.3.0"
 gpui_platform = { version = "0.3.0", features = ["font-kit", "wayland", "x11"] }
 futures = "0.3"
-# kyo-gpui-kit's widgets, theme and window root, and their icons (the `kit` feature).
-gpui-component = { version = "1.0.0", optional = true }
+# kyo-gpui-kit's widgets, theme and window root, and their icons (the `kit` feature); syntect highlights its code editor.
+gpui-component = { version = "1.0.0", optional = true, features = ["syntect"] }
+# Line diffs for kyo-gpui-kit's diff view, already in the tree through gpui-component.
+similar = { version = "2.7", optional = true }
 gpui-kit-assets = { version = "1.0.0", optional = true }
 
 # Tests and `run`: fastest to build. No debug info keeps the archive and the link small.
@@ -37,4 +39,4 @@ gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
 # GPUI's headless TestApp and the kg_test_* harness, for the Scala test suite only.
 test-support = ["gpui/test-support"]
 # The kyo-gpui-kit shim: the same runtime plus gpui-component's widgets (src/kit.rs).
-kit = ["dep:gpui-component", "dep:gpui-kit-assets"]
+kit = ["dep:gpui-component", "dep:gpui-kit-assets", "dep:similar"]
