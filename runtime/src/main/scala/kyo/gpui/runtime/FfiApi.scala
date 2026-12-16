@@ -78,6 +78,15 @@ private[gpui] object FfiCodes:
         val Tabs        = 24
         val Collapsible = 25
         val Accordion   = 26
+        // native/src/kit/overlays.rs
+        val Tooltip       = 27
+        val Popover       = 28
+        val HoverCard     = 29
+        val DropdownMenu  = 30
+        val ContextMenu   = 31
+        val Dialog        = 32
+        val Sheet         = 33
+        val Notifications = 34
 
     object Listen:
         val Click = 1

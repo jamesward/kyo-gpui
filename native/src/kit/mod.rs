@@ -26,6 +26,7 @@ use gpui_component::Root;
 mod controls;
 mod display;
 mod more;
+mod overlays;
 
 use super::{EVENT_CHANGE, EVENT_CLICK, KIND_WIDGET, LISTEN_CLICK, Node, RootView, Tree, fire, fire_text};
 
@@ -95,6 +96,7 @@ pub(crate) fn retain(t: &Tree) {
         .map(|(id, n)| state_key(*id, n))
         .collect();
     controls::retain(t);
+    overlays::retain(|id| t.nodes.contains_key(&id));
     INPUTS.with_borrow_mut(|m| {
         m.retain(|key, _| alive.contains(key));
         for slot in m.values_mut() {

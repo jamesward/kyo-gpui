@@ -644,6 +644,15 @@ fn build(t: &Tree, id: u64, window: &mut Window, cx: &mut App) -> AnyElement {
     el.into_any_element()
 }
 
+/// Builds node `id`'s subtree from the tree, for content rendered outside it (a dialog's body, a popover's content). Overlays
+/// build their content after the root view's render, so the tree isn't locked then.
+#[cfg(feature = "kit")]
+fn build_node(id: u64, window: &mut Window, cx: &mut App) -> AnyElement {
+    let t = tree();
+    let el = build(&t, id, window, cx);
+    if RECORD_BOUNDS.load(Ordering::Relaxed) { record_children_bounds(div(), vec![id]).child(el).into_any_element() } else { el }
+}
+
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = tree();
