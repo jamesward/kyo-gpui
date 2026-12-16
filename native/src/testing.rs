@@ -22,6 +22,7 @@ enum Cmd {
     Click(f32, f32),
     Hover(f32, f32),
     Scroll(f32, f32, f32, f32),
+    Drag(f32, f32, f32, f32),
     Type(String),
     Stop,
 }
@@ -107,6 +108,29 @@ impl Harness {
         self.draw();
     }
 
+    /// Presses the left button at (`x0`, `y0`), moves to (`x1`, `y1`) in steps with it held, and releases it there.
+    fn drag(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
+        self.draw();
+        if let Some(w) = self.window.as_mut() {
+            let from = point(px(x0), px(y0));
+            w.simulate_mouse_move(from);
+            w.simulate_mouse_down(from, MouseButton::Left);
+        }
+        const STEPS: u32 = 8;
+        for step in 1..=STEPS {
+            let t = step as f32 / STEPS as f32;
+            let at = point(px(x0 + (x1 - x0) * t), px(y0 + (y1 - y0) * t));
+            if let Some(w) = self.window.as_mut() {
+                w.simulate_event(gpui::MouseMoveEvent { position: at, modifiers: Default::default(), pressed_button: Some(MouseButton::Left) });
+            }
+            self.draw();
+        }
+        if let Some(w) = self.window.as_mut() {
+            w.simulate_mouse_up(point(px(x1), px(y1)), MouseButton::Left);
+        }
+        self.draw();
+    }
+
     /// Types `text` into the focused element, one keystroke a character.
     fn type_text(&mut self, text: &str) {
         self.draw();
@@ -137,6 +161,7 @@ pub extern "C" fn kg_test_loop() {
             Cmd::Click(x, y) => h.pointer(x, y, true),
             Cmd::Hover(x, y) => h.pointer(x, y, false),
             Cmd::Scroll(x, y, dx, dy) => h.scroll(x, y, dx, dy),
+            Cmd::Drag(x0, y0, x1, y1) => h.drag(x0, y0, x1, y1),
             Cmd::Type(text) => h.type_text(&text),
             Cmd::Stop => {}
         }
@@ -169,6 +194,12 @@ pub extern "C" fn kg_test_hover(x: f32, y: f32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn kg_test_scroll(x: f32, y: f32, dx: f32, dy: f32) {
     call(Cmd::Scroll(x, y, dx, dy));
+}
+
+/// Drags with the left button from (`x0`, `y0`) to (`x1`, `y1`).
+#[unsafe(no_mangle)]
+pub extern "C" fn kg_test_drag(x0: f32, y0: f32, x1: f32, y1: f32) {
+    call(Cmd::Drag(x0, y0, x1, y1));
 }
 
 /// Types `text` into the focused element.

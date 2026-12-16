@@ -450,7 +450,7 @@ thread_local! {
 
 /// The node's state entity, made by `create` on first use with `subscribe`'s subscription, and whether the node's value is new
 /// since the last frame (always on the first).
-fn state<T: 'static, S: Into<Option<Subscription>>>(
+pub(super) fn state<T: 'static, S: Into<Option<Subscription>>>(
     id: u64,
     n: &Node,
     window: &mut Window,
@@ -478,25 +478,24 @@ fn state<T: 'static, S: Into<Option<Subscription>>>(
 }
 
 /// What [`note`] last noted as `key` for node `id`.
-fn seen(id: u64, key: &'static str) -> Option<SharedString> {
+pub(super) fn seen(id: u64, key: &'static str) -> Option<SharedString> {
     STATES.with_borrow(|m| m.get(&id).and_then(|s| s.seen.get(key).cloned()))
 }
 
-fn note(id: u64, key: &'static str, value: SharedString) {
+pub(super) fn note(id: u64, key: &'static str, value: SharedString) {
     STATES.with_borrow_mut(|m| m.get_mut(&id).map(|s| s.seen.insert(key, value)));
 }
 
 /// Whether prop `name` of node `id` differs from the frame before (always on the first), noting it.
-fn changed(id: u64, n: &Node, name: &'static str) -> bool {
+pub(super) fn changed(id: u64, n: &Node, name: &'static str) -> bool {
     let value = prop(n, name).cloned().unwrap_or_default();
     let new = seen(id, name).as_ref() != Some(&value);
     note(id, name, value);
     new
 }
 
-/// Drops the state of every widget here whose node is gone.
+/// Drops the state of every widget whose node is gone: these and the layout components (`layout.rs`, `structure.rs`) that keep
+/// their state here.
 pub(super) fn retain(t: &Tree) {
-    STATES.with_borrow_mut(|m| {
-        m.retain(|id, _| t.nodes.get(id).is_some_and(|n| n.kind == KIND_WIDGET && builds_own_children(n.widget)))
-    });
+    STATES.with_borrow_mut(|m| m.retain(|id, _| t.nodes.get(id).is_some_and(|n| n.kind == KIND_WIDGET)));
 }

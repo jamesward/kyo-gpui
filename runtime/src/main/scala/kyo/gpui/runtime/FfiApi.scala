@@ -102,6 +102,21 @@ private[gpui] object FfiCodes:
         val VirtualList = 51
         val TableView   = 52
         val TreeView    = 53
+        // native/src/kit/layout.rs
+        val Resizable  = 65
+        val Stepper    = 66
+        val Carousel   = 67
+        val Form       = 68
+        val Toolbar    = 69
+        val StatusBar  = 70
+        val TitleBar   = 71
+        val ScrollArea = 72
+        val GridLayout = 73
+        // native/src/kit/structure.rs
+        val Sidebar       = 74
+        val Settings      = 75
+        val Dock          = 76
+        val Questionnaire = 77
 
     object Listen:
         val Click = 1

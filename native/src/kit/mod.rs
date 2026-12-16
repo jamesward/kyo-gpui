@@ -27,8 +27,10 @@ mod controls;
 mod data;
 mod display;
 mod forms;
+mod layout;
 mod more;
 mod overlays;
+mod structure;
 
 use super::{EVENT_CHANGE, EVENT_CLICK, KIND_WIDGET, LISTEN_CLICK, Node, RootView, Tree, fire, fire_text};
 
@@ -111,7 +113,7 @@ pub(crate) fn retain(t: &Tree) {
 
 /// Whether the widget builds its child views itself, on demand (a list's rows), rather than taking them built.
 pub(crate) fn builds_own_children(widget: u32) -> bool {
-    data::builds_own_children(widget)
+    data::builds_own_children(widget) || structure::builds_own_children(widget)
 }
 
 /// A widget property (`kg_widget_set_prop`), if set.

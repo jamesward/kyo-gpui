@@ -74,6 +74,10 @@ private[gpui] object Headless:
         def scrollAt(x: Double, y: Double, dy: Double)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_scroll(x.toFloat, y.toFloat, 0, dy.toFloat))
 
+        /** Drags with the left button from (`x0`, `y0`) to (`x1`, `y1`), releasing it there. */
+        def dragAt(x0: Double, y0: Double, x1: Double, y1: Double)(using Frame): Unit < Sync =
+            Sync.defer(TestFfi.kg_test_drag(x0.toFloat, y0.toFloat, x1.toFloat, y1.toFloat))
+
         /** Types `text` into the focused widget, one keystroke a character. */
         def typeText(text: String)(using Frame): Unit < Sync =
             Sync.defer(TestFfi.kg_test_type(text))
