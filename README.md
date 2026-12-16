@@ -1,11 +1,13 @@
 # kyo-gpui
 
+[![javadocs.dev](https://www.javadocs.dev/com.jamesward/kyo-gpui_3/badge.svg)](https://www.javadocs.dev/com.jamesward/kyo-gpui_3/latest)
+
 Native desktop windows for [kyo-ui](https://getkyo.io/latest/kyo-ui/), rendered on the GPU by [GPUI](https://gpui.rs/) (the UI framework behind Zed), from Scala Native.
 
 There are two libraries; an app uses one of them:
 
-- **kyo-gpui** [![javadocs.dev](https://www.javadocs.dev/com.jamesward/kyo-gpui_native0.5_3/badge.svg)](https://www.javadocs.dev/com.jamesward/kyo-gpui_native0.5_3/latest) renders kyo-ui `UI` values: the same HTML-style elements and styles kyo-ui renders in a browser.
-- **kyo-gpui-kit** [![javadocs.dev](https://www.javadocs.dev/com.jamesward/kyo-gpui-kit_native0.5_3/badge.svg)](https://www.javadocs.dev/com.jamesward/kyo-gpui-kit_native0.5_3/latest) renders [gpui-component](https://github.com/longbridge/gpui-component)'s widgets (buttons, labels, text inputs) with its own Scala view types, on kyo-core alone. See [kyo-gpui-kit](#kyo-gpui-kit).
+- **kyo-gpui** renders kyo-ui `UI` values: the same HTML-style elements and styles kyo-ui renders in a browser.
+- **kyo-gpui-kit** renders [gpui-component](https://github.com/longbridge/gpui-component)'s widgets (buttons, labels, text inputs) with its own Scala view types, on kyo-core alone. See [kyo-gpui-kit](#kyo-gpui-kit).
 
 Both keep kyo-ui's model: the UI is a value, signals update only what is bound to them, and event handlers are kyo effects.
 
