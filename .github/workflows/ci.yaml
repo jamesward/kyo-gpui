@@ -62,7 +62,7 @@ jobs:
         cache: sbt
     - name: Install Rust
       run: rustup toolchain install stable --profile minimal && rustup default stable
-    - uses: actions/cache@v4
+    - uses: actions/cache@v6
       with:
         path: |-
           ~/.cargo/registry
@@ -92,7 +92,7 @@ jobs:
       run: df -h; free -m 2>/dev/null || vm_stat; du -sh native/target/* target/out 2>/dev/null || true
     - name: Keep the e2e screenshots and logs
       if: failure()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: e2e-${{ matrix.platform }}
         path: ${{ runner.temp }}/kyo-gpui-e2e*
@@ -133,13 +133,13 @@ jobs:
       env:
         KYO_GPUI_VERSION: 0.0.0-ci-SNAPSHOT
     - if: inputs.release || github.event_name == 'schedule'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: native-${{ matrix.platform }}
         path: target/native-asm/
         if-no-files-found: error
     - if: inputs.release || github.event_name == 'schedule'
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: examples-${{ matrix.platform }}
         path: target/dist/kyo-gpui-*
