@@ -70,7 +70,11 @@ class ChartsTest extends KitTest:
                 for
                     s0 <- w.await(laidOut(Code.SankeyChart))
                     _  <- flows.updateAndGet(_.append(SankeyFlow("Solar", "Homes", 4.0)))
-                    s1 <- w.await(s => data(Code.SankeyChart)(s).contains("Solar"))
+                    // The nodes (`data`) and the links follow separate signals, so wait for both.
+                    s1 <- w.await(s =>
+                        data(Code.SankeyChart)(s).contains("Solar") &&
+                            chart(s, Code.SankeyChart).exists(_.props.get("links").exists(_.endsWith("3\u001f2\u001f4.0")))
+                    )
                 yield
                     assert(data(Code.SankeyChart)(s0) == "Coal\u001ePower\u001eHomes")
                     assert(chart(s1, Code.SankeyChart).exists(_.props.get("links").exists(_.endsWith("3\u001f2\u001f4.0"))))
