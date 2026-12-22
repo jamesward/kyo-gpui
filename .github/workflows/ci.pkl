@@ -122,7 +122,7 @@ jobs {
         run = "rustup toolchain install stable --profile minimal && rustup default stable"
       }
       new {
-        uses = "actions/cache@v4"
+        uses = "actions/cache@v6"
         with {
           // The target directory every build of the shim shares (build.sbt's cargo); not the copies of its outputs.
           ["path"] = """
@@ -175,7 +175,7 @@ jobs {
       new {
         name = "Keep the e2e screenshots and logs"
         `if` = "failure()"
-        uses = "actions/upload-artifact@v4"
+        uses = "actions/upload-artifact@v7"
         with {
           ["name"] = "e2e-${{ matrix.platform }}"
           ["path"] = "${{ runner.temp }}/kyo-gpui-e2e*"
@@ -240,7 +240,7 @@ jobs {
       }
       new {
         `if` = release
-        uses = "actions/upload-artifact@v4"
+        uses = "actions/upload-artifact@v7"
         with {
           ["name"] = "native-${{ matrix.platform }}"
           ["path"] = "target/native-asm/"
@@ -249,7 +249,7 @@ jobs {
       }
       new {
         `if` = release
-        uses = "actions/upload-artifact@v4"
+        uses = "actions/upload-artifact@v7"
         with {
           ["name"] = "examples-${{ matrix.platform }}"
           ["path"] = "target/dist/kyo-gpui-*"

@@ -23,12 +23,12 @@ jobs:
         distribution: temurin
         java-version: '25'
         cache: sbt
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: native-*
         path: target/native-all
         merge-multiple: true
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: examples-*
         path: target/dist

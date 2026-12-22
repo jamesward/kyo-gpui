@@ -43,7 +43,8 @@ class CounterTest extends GpuiTest:
             for
                 _ <- w.await(_.clickable("+").nonEmpty)
                 _ <- Kyo.foreachDiscard(1 to 5)(i => press(w, "+", s"Count: $i"))
-                s <- w.await(_.textNode(message).nonEmpty)
+                // The node mounts a frame before it is laid out, so wait for its bounds too.
+                s <- w.await(_.textNode(message).exists(_.bounds.nonEmpty))
             yield
                 val node = s.textNode(message)
                 assert(node.nonEmpty, s.textContent)

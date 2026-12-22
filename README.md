@@ -23,7 +23,7 @@ kyo-gpui is a [Scala Native](https://scala-native.org/) 0.5 library for Scala 3.
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.14")
 
 // build.sbt
 enablePlugins(ScalaNativePlugin)
@@ -162,7 +162,7 @@ The JVM builds are for development only: they run on the same platforms (Linux x
 
 ```scala
 // project/plugins.sbt
-addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.13")
+addSbtPlugin("org.scala-native" % "sbt-scala-native" % "0.5.14")
 addSbtPlugin("com.jamesward"    % "sbt-reload"       % "0.0.8")
 ```
 
